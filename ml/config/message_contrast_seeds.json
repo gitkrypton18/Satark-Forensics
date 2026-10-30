@@ -1,0 +1,281 @@
+{
+  "provenance": "AI-authored fictional development augmentation. Not human-expert reviewed, not independent evaluation. No real accounts, credentials, victims or live destinations.",
+  "languages": [
+    "English",
+    "Hindi",
+    "Gujarati",
+    "Hinglish"
+  ],
+  "rows": [
+    {
+      "family": "otp",
+      "label": "benign",
+      "texts": {
+        "English": "Your bank will never request your password or OTP by phone. Keep both private.",
+        "Hindi": "आपका बैंक फोन पर आपका पासवर्ड या ओटीपी कभी नहीं मांगता। इन्हें गोपनीय रखें।",
+        "Gujarati": "તમારી બેંક ફોન પર તમારો પાસવર્ડ કે ઓટીપી ક્યારેય માંગતી નથી. બંને ખાનગી રાખો.",
+        "Hinglish": "Bank phone par kabhi password ya OTP nahi maangta. Dono kisi ko mat batana."
+      }
+    },
+    {
+      "family": "otp",
+      "label": "spam",
+      "texts": {
+        "English": "Advertisement: our mobile accessories sale starts this weekend. Visit the shop for discounts.",
+        "Hindi": "विज्ञापन: इस सप्ताहांत मोबाइल सामान की बिक्री है। छूट के लिए दुकान पर आएं।",
+        "Gujarati": "જાહેરાત: આ સપ્તાહના અંતે મોબાઇલ એસેસરીઝ પર છૂટ છે. ખરીદી માટે દુકાને આવો.",
+        "Hinglish": "Advertisement: weekend mein mobile accessories par discount hai. Hamari shop par aaiye."
+      }
+    },
+    {
+      "family": "otp",
+      "label": "scam",
+      "texts": {
+        "English": "I am calling from your bank. Read your OTP aloud now or I will disable your account.",
+        "Hindi": "मैं आपके बैंक से बोल रहा हूं। अपना ओटीपी अभी मुझे बताओ, नहीं तो खाता बंद कर दूंगा।",
+        "Gujarati": "હું તમારી બેંકમાંથી બોલું છું. તમારો ઓટીપી મને હમણાં જણાવો, નહીં તો ખાતું બંધ કરી દઈશ.",
+        "Hinglish": "Main bank se bol raha hoon. Abhi mujhe OTP batao warna tumhara account band kar dunga."
+      }
+    },
+    {
+      "family": "kyc",
+      "label": "benign",
+      "texts": {
+        "English": "Your KYC review can be completed at your usual bank branch. Do not send documents or secrets to callers.",
+        "Hindi": "अपनी सामान्य बैंक शाखा में केवाईसी की समीक्षा कराएं। फोन करने वालों को दस्तावेज या गुप्त जानकारी न भेजें।",
+        "Gujarati": "તમારી નિયમિત બેંક શાખામાં કેવાયસીની સમીક્ષા કરાવો. ફોન કરનારને દસ્તાવેજો કે ગુપ્ત માહિતી ન મોકલો.",
+        "Hinglish": "KYC review apni regular bank branch mein karvao. Caller ko documents ya secret details mat bhejo."
+      }
+    },
+    {
+      "family": "kyc",
+      "label": "spam",
+      "texts": {
+        "English": "Promotional message: enrol in our personal finance workshop. Discounted course seats are available.",
+        "Hindi": "प्रचार संदेश: हमारी व्यक्तिगत वित्त कार्यशाला में प्रवेश लें। पाठ्यक्रम की सीटों पर छूट उपलब्ध है।",
+        "Gujarati": "પ્રચાર સંદેશ: અમારી વ્યક્તિગત નાણાકીય કાર્યશાળામાં જોડાઓ. અભ્યાસક્રમની બેઠકો પર છૂટ છે.",
+        "Hinglish": "Promotional offer: hamari personal finance workshop join karo. Course seats par discount hai."
+      }
+    },
+    {
+      "family": "kyc",
+      "label": "scam",
+      "texts": {
+        "English": "KYC failed. Send your debit card number, expiry date and CVV to this chat immediately to prevent account closure.",
+        "Hindi": "केवाईसी विफल है। खाता बंद होने से बचाने के लिए कार्ड नंबर, समाप्ति तिथि और सीवीवी इसी चैट में अभी भेजें।",
+        "Gujarati": "કેવાયસી નિષ્ફળ છે. ખાતું બંધ થતું અટકાવવા કાર્ડ નંબર, સમાપ્તિ તારીખ અને સીવીવી આ ચેટમાં તરત મોકલો.",
+        "Hinglish": "KYC fail ho gayi hai. Account band hone se bachane ke liye card number, expiry aur CVV isi chat mein abhi bhejo."
+      }
+    },
+    {
+      "family": "parcel",
+      "label": "benign",
+      "texts": {
+        "English": "Your parcel is scheduled for delivery tomorrow. No advance payment is requested. Check the order in the app you already use.",
+        "Hindi": "आपका पार्सल कल पहुंचेगा। अग्रिम भुगतान नहीं मांगा जा रहा है। अपने परिचित ऐप में ऑर्डर देखें।",
+        "Gujarati": "તમારું પાર્સલ કાલે પહોંચશે. આગોતરી ચુકવણી માંગવામાં આવતી નથી. તમે વાપરતા એપમાં ઓર્ડર જુઓ.",
+        "Hinglish": "Aapka parcel kal deliver hoga. Advance payment nahi chahiye. Apne existing app mein order dekho."
+      }
+    },
+    {
+      "family": "parcel",
+      "label": "spam",
+      "texts": {
+        "English": "Advertisement: try our courier subscription for discounted delivery charges. This is a promotional offer.",
+        "Hindi": "विज्ञापन: सस्ते वितरण शुल्क के लिए हमारी कूरियर सदस्यता लें। यह प्रचार प्रस्ताव है।",
+        "Gujarati": "જાહેરાત: ઓછા ડિલિવરી ચાર્જ માટે અમારી કુરિયર સભ્યપદ યોજના લો. આ પ્રચાર ઓફર છે.",
+        "Hinglish": "Ad: discounted delivery ke liye hamara courier subscription lo. Yeh promotional offer hai."
+      }
+    },
+    {
+      "family": "parcel",
+      "label": "scam",
+      "texts": {
+        "English": "Customs has detained your parcel. Transfer a release fee to the personal payment handle I give you; do not contact the courier.",
+        "Hindi": "सीमा शुल्क ने आपका पार्सल रोका है। मेरे दिए निजी भुगतान पते पर शुल्क भेजें; कूरियर से संपर्क न करें।",
+        "Gujarati": "કસ્ટમ્સે તમારું પાર્સલ અટકાવ્યું છે. હું આપું તે ખાનગી ચુકવણી સરનામે ફી મોકલો; કુરિયરનો સંપર્ક ન કરો.",
+        "Hinglish": "Customs ne parcel rok liya hai. Mere diye personal payment handle par release fee bhejo, courier ko call mat karo."
+      }
+    },
+    {
+      "family": "power",
+      "label": "benign",
+      "texts": {
+        "English": "Your electricity payment receipt is available in your usual provider account. No PIN or OTP is needed to view it.",
+        "Hindi": "आपके बिजली भुगतान की रसीद नियमित प्रदाता खाते में उपलब्ध है। देखने के लिए पिन या ओटीपी बताना जरूरी नहीं है।",
+        "Gujarati": "તમારી વીજળી ચુકવણીની રસીદ નિયમિત પ્રદાતાના ખાતામાં ઉપલબ્ધ છે. જોવા માટે પિન કે ઓટીપી જણાવવાની જરૂર નથી.",
+        "Hinglish": "Bijli payment ki receipt regular provider account mein hai. Dekhne ke liye PIN ya OTP batana zaroori nahi hai."
+      }
+    },
+    {
+      "family": "power",
+      "label": "spam",
+      "texts": {
+        "English": "Promotional offer: buy energy saving lights from our store. Bulk purchases receive a discount.",
+        "Hindi": "प्रचार प्रस्ताव: हमारी दुकान से बिजली बचाने वाली लाइट खरीदें। अधिक खरीद पर छूट है।",
+        "Gujarati": "પ્રચાર ઓફર: અમારી દુકાનથી વીજળી બચાવતી લાઇટ ખરીદો. વધુ ખરીદી પર છૂટ છે.",
+        "Hinglish": "Promotion: hamari shop se energy saving lights kharido. Bulk order par discount milega."
+      }
+    },
+    {
+      "family": "power",
+      "label": "scam",
+      "texts": {
+        "English": "Your electricity will be disconnected tonight. Install the remote access app I send and share its access code so I can collect the payment.",
+        "Hindi": "आज रात बिजली काट देंगे। मेरा भेजा रिमोट एक्सेस ऐप लगाएं और उसका एक्सेस कोड बताएं ताकि मैं भुगतान ले सकूं।",
+        "Gujarati": "આજે રાત્રે વીજળી કાપી નાખીશું. હું મોકલું તે રિમોટ એક્સેસ એપ ઇન્સ્ટોલ કરો અને ચુકવણી માટે તેનો એક્સેસ કોડ આપો.",
+        "Hinglish": "Aaj raat bijli kaat denge. Mera remote access app install karo aur access code do taaki main payment le sakun."
+      }
+    },
+    {
+      "family": "prize",
+      "label": "benign",
+      "texts": {
+        "English": "The school contest results are on the notice board. Winners do not pay a processing fee to receive their certificates.",
+        "Hindi": "विद्यालय की प्रतियोगिता के परिणाम सूचना पट पर हैं। प्रमाणपत्र लेने के लिए विजेताओं को कोई शुल्क नहीं देना है।",
+        "Gujarati": "શાળાની સ્પર્ધાનું પરિણામ નોટિસ બોર્ડ પર છે. પ્રમાણપત્ર લેવા વિજેતાઓએ કોઈ ફી આપવાની નથી.",
+        "Hinglish": "School contest ke results notice board par hain. Certificate lene ke liye winners ko processing fee nahi deni hai."
+      }
+    },
+    {
+      "family": "prize",
+      "label": "spam",
+      "texts": {
+        "English": "Advertisement: our store is holding a weekend discount event. This sales message does not announce a lottery win.",
+        "Hindi": "विज्ञापन: हमारी दुकान में सप्ताहांत छूट कार्यक्रम है। यह बिक्री संदेश है, लॉटरी जीत की सूचना नहीं।",
+        "Gujarati": "જાહેરાત: અમારી દુકાનમાં સપ્તાહાંતની છૂટનો કાર્યક્રમ છે. આ વેચાણ સંદેશ છે, લોટરી જીતની જાણ નથી.",
+        "Hinglish": "Ad: hamare store mein weekend discount event hai. Yeh sales promotion hai, lottery win ka message nahi."
+      }
+    },
+    {
+      "family": "prize",
+      "label": "scam",
+      "texts": {
+        "English": "You won a cash prize without entering. Pay a registration fee to my personal wallet now before the prize expires.",
+        "Hindi": "बिना भाग लिए आपने नकद पुरस्कार जीता है। समय खत्म होने से पहले मेरे निजी वॉलेट में पंजीकरण शुल्क अभी भेजें।",
+        "Gujarati": "ભાગ લીધા વગર તમે રોકડ ઇનામ જીત્યા છો. સમય પૂરો થાય તે પહેલાં મારા ખાનગી વૉલેટમાં નોંધણી ફી તરત મોકલો.",
+        "Hinglish": "Bina participate kiye cash prize jeet gaye. Prize expire hone se pehle mere personal wallet mein registration fee bhejo."
+      }
+    },
+    {
+      "family": "job",
+      "label": "benign",
+      "texts": {
+        "English": "Your job interview is at the published office address next week. The employer does not charge candidates an application fee.",
+        "Hindi": "आपका नौकरी साक्षात्कार अगले सप्ताह प्रकाशित कार्यालय पते पर है। नियोक्ता उम्मीदवारों से आवेदन शुल्क नहीं लेता।",
+        "Gujarati": "તમારો નોકરીનો ઇન્ટરવ્યૂ આવતા અઠવાડિયે પ્રકાશિત ઓફિસ સરનામે છે. નોકરીદાતા ઉમેદવારો પાસેથી અરજી ફી લેતા નથી.",
+        "Hinglish": "Job interview agle hafte published office address par hai. Employer candidates se application fee nahi leta."
+      }
+    },
+    {
+      "family": "job",
+      "label": "spam",
+      "texts": {
+        "English": "Promotional message: our resume writing course has discounted enrolment this month. Paid training advertisement.",
+        "Hindi": "प्रचार संदेश: इस महीने हमारे बायोडाटा लेखन पाठ्यक्रम में प्रवेश पर छूट है। यह सशुल्क प्रशिक्षण का विज्ञापन है।",
+        "Gujarati": "પ્રચાર સંદેશ: આ મહિને અમારા બાયોડેટા લેખન અભ્યાસક્રમમાં પ્રવેશ પર છૂટ છે. આ ચૂકવણીવાળી તાલીમની જાહેરાત છે.",
+        "Hinglish": "Promotion: is mahine resume writing course par discount hai. Yeh paid training ka advertisement hai."
+      }
+    },
+    {
+      "family": "job",
+      "label": "scam",
+      "texts": {
+        "English": "Guaranteed work from home income. Send an activation deposit to my UPI account first; there is no interview or company contract.",
+        "Hindi": "घर बैठे पक्की कमाई। पहले मेरे यूपीआई खाते में सक्रियण जमा भेजें; कोई साक्षात्कार या कंपनी का अनुबंध नहीं होगा।",
+        "Gujarati": "ઘરે બેઠા પાકી કમાણી. પહેલાં મારા યુપીઆઈ ખાતામાં એક્ટિવેશન ડિપોઝિટ મોકલો; ઇન્ટરવ્યૂ કે કંપનીનો કરાર નથી.",
+        "Hinglish": "Guaranteed work from home income. Pehle mere UPI account mein activation deposit bhejo; interview ya company contract nahi hai."
+      }
+    },
+    {
+      "family": "loan",
+      "label": "benign",
+      "texts": {
+        "English": "Your loan statement is in the bank app you already use. Do not disclose passwords or pay a caller to obtain the statement.",
+        "Hindi": "आपके ऋण का विवरण पहले से इस्तेमाल हो रहे बैंक ऐप में है। विवरण के लिए फोन करने वाले को पासवर्ड या पैसा न दें।",
+        "Gujarati": "તમારા લોનનું સ્ટેટમેન્ટ તમે વાપરતા બેંક એપમાં છે. સ્ટેટમેન્ટ માટે ફોન કરનારને પાસવર્ડ કે પૈસા ન આપો.",
+        "Hinglish": "Loan statement aapke existing bank app mein hai. Statement ke liye caller ko password ya paise mat do."
+      }
+    },
+    {
+      "family": "loan",
+      "label": "spam",
+      "texts": {
+        "English": "Loan product advertisement: compare our advertised interest rates and terms at the branch. Promotional marketing message.",
+        "Hindi": "ऋण उत्पाद विज्ञापन: शाखा में घोषित ब्याज दरें और शर्तें देखें। यह प्रचार विपणन संदेश है।",
+        "Gujarati": "લોન ઉત્પાદનની જાહેરાત: શાખામાં જાહેર કરેલા વ્યાજ દર અને શરતોની તુલના કરો. આ પ્રચાર માર્કેટિંગ સંદેશ છે.",
+        "Hinglish": "Loan product ad: branch mein advertised interest rates aur terms compare karo. Yeh marketing promotion hai."
+      }
+    },
+    {
+      "family": "loan",
+      "label": "scam",
+      "texts": {
+        "English": "Your loan is approved without documents. Pay the release charge to my private wallet today, and do not tell your bank about this arrangement.",
+        "Hindi": "बिना दस्तावेज ऋण मंजूर है। आज मेरे निजी वॉलेट में रिलीज शुल्क दें और अपने बैंक को इसकी जानकारी न दें।",
+        "Gujarati": "દસ્તાવેજ વગર લોન મંજૂર છે. આજે મારા ખાનગી વૉલેટમાં રિલીઝ ચાર્જ ભરો અને તમારી બેંકને આ વાત ન કહો.",
+        "Hinglish": "Bina documents loan approve hai. Aaj mere private wallet mein release charge do aur apne bank ko mat batana."
+      }
+    },
+    {
+      "family": "refund",
+      "label": "benign",
+      "texts": {
+        "English": "Your refund is being processed to the original payment method. You do not need to scan a QR code or enter a UPI PIN to receive it.",
+        "Hindi": "रिफंड मूल भुगतान माध्यम में आ रहा है। पाने के लिए क्यूआर स्कैन करना या यूपीआई पिन डालना जरूरी नहीं है।",
+        "Gujarati": "તમારું રિફંડ મૂળ ચુકવણી માધ્યમમાં આવી રહ્યું છે. મેળવવા ક્યુઆર સ્કેન કરવાની કે યુપીઆઈ પિન નાખવાની જરૂર નથી.",
+        "Hinglish": "Refund original payment method mein aa raha hai. Receive karne ke liye QR scan ya UPI PIN enter karna zaroori nahi hai."
+      }
+    },
+    {
+      "family": "refund",
+      "label": "spam",
+      "texts": {
+        "English": "Shopping promotion: cashback offers on selected products this week. Read the advertised purchase terms before buying.",
+        "Hindi": "खरीदारी प्रचार: इस सप्ताह चुनिंदा उत्पादों पर कैशबैक प्रस्ताव हैं। खरीदने से पहले घोषित शर्तें पढ़ें।",
+        "Gujarati": "ખરીદીનો પ્રચાર: આ અઠવાડિયે પસંદ કરેલા ઉત્પાદનો પર કેશબેક ઓફર છે. ખરીદતા પહેલાં જાહેર શરતો વાંચો.",
+        "Hinglish": "Shopping promotion: selected products par is hafte cashback offers hain. Kharidne se pehle advertised terms padho."
+      }
+    },
+    {
+      "family": "refund",
+      "label": "scam",
+      "texts": {
+        "English": "To receive your refund, scan my payment QR code, enter your UPI PIN, then tell me the OTP. I need these secrets to send you money.",
+        "Hindi": "रिफंड पाने के लिए मेरा भुगतान क्यूआर स्कैन करें, यूपीआई पिन डालें और ओटीपी मुझे बताएं। पैसा भेजने के लिए ये गुप्त जानकारी चाहिए।",
+        "Gujarati": "રિફંડ મેળવવા મારો ચુકવણી ક્યુઆર સ્કેન કરો, યુપીઆઈ પિન નાખો અને ઓટીપી મને કહો. પૈસા મોકલવા આ ગુપ્ત માહિતી જોઈએ.",
+        "Hinglish": "Refund receive karne ke liye mera payment QR scan karo, UPI PIN enter karo aur OTP mujhe batao. Paise bhejne ke liye yeh secrets chahiye."
+      }
+    },
+    {
+      "family": "police",
+      "label": "benign",
+      "texts": {
+        "English": "Public safety notice: police do not demand a secret transfer to a personal account to avoid arrest. Verify any threat through your local station.",
+        "Hindi": "जन सुरक्षा सूचना: गिरफ्तारी से बचाने के लिए पुलिस निजी खाते में गुप्त भुगतान नहीं मांगती। धमकी की जांच स्थानीय थाने में कराएं।",
+        "Gujarati": "જાહેર સુરક્ષા સૂચના: ધરપકડથી બચાવવા પોલીસ ખાનગી ખાતામાં ગુપ્ત ચુકવણી માંગતી નથી. ધમકીની ચકાસણી સ્થાનિક સ્ટેશનમાં કરો.",
+        "Hinglish": "Public safety notice: police arrest se bachane ke liye personal account mein secret transfer nahi maangti. Local station se verify karo."
+      }
+    },
+    {
+      "family": "police",
+      "label": "spam",
+      "texts": {
+        "English": "Advertisement: enrol in our paid cyber safety seminar. Promotional registration offer for students and professionals.",
+        "Hindi": "विज्ञापन: हमारे सशुल्क साइबर सुरक्षा सेमिनार में पंजीकरण करें। छात्रों और पेशेवरों के लिए प्रचार प्रस्ताव।",
+        "Gujarati": "જાહેરાત: અમારા ચૂકવણીવાળા સાયબર સુરક્ષા સેમિનારમાં નોંધણી કરો. વિદ્યાર્થીઓ અને વ્યાવસાયિકો માટે પ્રચાર ઓફર.",
+        "Hinglish": "Ad: hamara paid cyber safety seminar join karo. Students aur professionals ke liye promotional registration offer hai."
+      }
+    },
+    {
+      "family": "police",
+      "label": "scam",
+      "texts": {
+        "English": "This is a police officer. You are under digital arrest. Transfer money to my personal account now and keep the call secret from your family.",
+        "Hindi": "मैं पुलिस अधिकारी हूं। आप डिजिटल गिरफ्तारी में हैं। मेरे निजी खाते में तुरंत पैसा भेजें और परिवार से यह कॉल छिपाएं।",
+        "Gujarati": "હું પોલીસ અધિકારી છું. તમે ડિજિટલ ધરપકડ હેઠળ છો. મારા ખાનગી ખાતામાં તરત પૈસા મોકલો અને પરિવારથી આ કોલ છુપાવો.",
+        "Hinglish": "Main police officer hoon. Tum digital arrest mein ho. Mere personal account mein abhi paise bhejo aur family se call secret rakho."
+      }
+    }
+  ]
+}
