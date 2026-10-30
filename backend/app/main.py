@@ -7,6 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.api.router import api_router
 from app.core.config import settings
 from app.services import ml_service
+from app.services import job_runner, job_store
 
 logger = logging.getLogger("sfic")
 
@@ -20,6 +21,11 @@ async def lifespan(_: FastAPI):
         else:
             # Stay up so /health/ready reports the failure instead of crash-looping.
             logger.error("model registry unavailable: %s", detail)
+        try:
+            job_store.ensure_schema()
+            logger.info("resumed %d queued job(s)", job_runner.resume_queued())
+        except Exception as error:
+            logger.warning("job store unavailable at startup: %s", type(error).__name__)
     yield
 
 
@@ -33,6 +39,6 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=[settings.frontend_origin],
     allow_methods=["GET", "POST"],
-    allow_headers=["Content-Type"],
+    allow_headers=["Content-Type", "Idempotency-Key"],
 )
 app.include_router(api_router, prefix="/api/v1")

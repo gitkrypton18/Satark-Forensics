@@ -16,6 +16,7 @@ npm-debug.log*
 !.env.example
 *.sqlite3
 coverage.xml
+*.tsbuildinfo
 htmlcov/
 
 # Editors / OS

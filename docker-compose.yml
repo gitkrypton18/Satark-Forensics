@@ -14,9 +14,11 @@ services:
       DATABASE_URL: postgresql://${POSTGRES_USER:-sfic}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@db:5432/${POSTGRES_DB:-sfic}
       ML_SOURCE_DIR: /ml
       ML_RESOURCES_DIR: /resources
+      UPLOAD_DIR: /data/uploads
       FRONTEND_ORIGIN: ${FRONTEND_ORIGIN:-http://localhost:3000}
     volumes:
       - ./ml:/ml:ro
+      - sfic-uploads:/data/uploads
       - ${ML_RESOURCES_HOST_DIR:?set ML_RESOURCES_HOST_DIR in .env}:/resources:ro
     ports: ["8000:8000"]
     depends_on: { db: { condition: service_healthy } }
@@ -27,3 +29,4 @@ services:
     depends_on: [backend]
 volumes:
   sfic-postgres:
+  sfic-uploads:

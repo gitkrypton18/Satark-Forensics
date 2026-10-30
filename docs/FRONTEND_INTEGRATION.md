@@ -140,3 +140,7 @@ Screenshot views retain original image and extracted text; audio views distingui
 ## Implemented analysis response (2026-10-31)
 
 `POST /api/v1/analyze` exists (see [BACKEND](BACKEND.md) section 2a). Submit JSON `{kind, text}` or a multipart `file`. Display `risk_assessment.risk_level` (`high`, `medium`, `low`, `insufficient_evidence`) with `reasons`, `limitations` and `signals`; never label a result safe. Show `media.text` for uploads so extraction errors are visible, and keep model scores labelled uncalibrated. The call is synchronous: audio can take about a minute, so use a progress state until background jobs exist, and handle 413/415/422/429/503. CORS allows only `FRONTEND_ORIGIN`. The frontend is not yet connected to this endpoint.
+
+## Background jobs (2026-10-31)
+
+For audio, PDFs and any slow input, submit with `POST /api/v1/jobs` (send an `Idempotency-Key` so a retried click does not create a second job), then poll `GET /api/v1/jobs/{id}` every 1-2 seconds until `status` is `succeeded` or `failed`. Show `queued`, `running`, then the result (same shape as `/analyze`). A `failed` job carries a short error type; offer a retry that sends a new idempotency key. Keep `/analyze` for short pasted text.

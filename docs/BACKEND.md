@@ -14,7 +14,8 @@ backend/
 │   ├── api/
 │   │   ├── router.py
 │   │   └── routes/
-│   │       ├── analyze.py          POST /api/v1/analyze
+│   │       ├── analyze.py          POST /api/v1/analyze (synchronous)
+│   │       ├── jobs.py             POST /api/v1/jobs, GET /api/v1/jobs/{id} (background)
 │   │       └── health.py           /health/live, /health/ready (DB + model registry)
 │   ├── core/
 │   │   ├── config.py               environment-only settings
@@ -24,7 +25,10 @@ backend/
 │   │   └── contracts.py
 │   ├── services/
 │   │   ├── ml_service.py           fixed-path adapter over ml/src (src.analyze_local)
-│   │   ├── file_ingestion.py       type/magic-byte/size validation, temp storage
+│   │   ├── file_ingestion.py       type/magic-byte/size validation, temp + durable storage
+│   │   ├── analysis_service.py     single finalization path (model run + fusion + status)
+│   │   ├── job_store.py            PostgreSQL job state, idempotency, crash recovery
+│   │   ├── job_runner.py           bounded worker pool, retry of transient failures
 │   │   └── risk_fusion.py          deterministic risk fusion and explanations
 │   └── main.py
 ├── tests/
@@ -52,7 +56,20 @@ Verified 2026-10-31 on the Windows host (not in a container). Evidence: 37 backe
 
 **Protections.** Restricted CORS (`FRONTEND_ORIGIN`), per-IP rate limit (in-memory, per process), concurrency cap for inference, readiness requiring both database and model-registry load, database credentials from environment only (compose refuses to start without `POSTGRES_PASSWORD`).
 
-**Known limits.** Inference is synchronous; the first audio request took about 59 s (Whisper load), so audio needs background jobs. The registry stores absolute Windows bundle paths, so the backend container cannot load it; run on the host until a portable path design exists. No authentication, persistence, jobs or distributed rate limit yet. OCR errors (e.g. `http` read as `hittp`) pass through to classifiers.
+**Known limits.** `/analyze` is synchronous, so use `/jobs` for audio and large files. The registry stores absolute Windows bundle paths, so the backend container cannot load it; run on the host until a portable path design exists. No authentication, artifact/entity/incident persistence or distributed rate limit yet. OCR errors (e.g. `http` read as `hittp`) pass through to classifiers.
+
+## 2b. Implemented: background jobs and persisted results
+
+Verified 2026-10-31: 51 backend tests (including a lifecycle test against real PostgreSQL, enabled by `SFIC_TEST_DATABASE_URL`) and 96 ML tests pass; a live run completed a text job and a synthetic WAV job through the API and persisted both.
+
+- `POST /api/v1/jobs` returns `202` with `{id, status, status_url}`. Body is the same JSON as `/analyze` or a multipart `file`. An optional `Idempotency-Key` header (max 128 chars) makes retries safe: a repeated key returns the original job and dispatches nothing.
+- `GET /api/v1/jobs/{id}` returns `status` (`queued`, `running`, `succeeded`, `failed`), `attempts`, timestamps, the same result body as `/analyze` once succeeded, and a short `error` type on failure. The stored request (evidence text or server path) is never echoed. This route is not rate limited because clients poll it and ids are unguessable UUIDs.
+- **Evidence.** Background file jobs keep the original upload in `UPLOAD_DIR`, named by its SHA-256; the client filename never reaches the filesystem. The synchronous path still uses a temp file that is deleted. There is no retention or deletion policy yet.
+- **Retries and recovery.** A claim is atomic (`queued` to `running`, one claimant). Transient failures (model unavailable, runtime or OS errors) return the job to the queue until `JOB_MAX_ATTEMPTS`; bad input fails immediately. On startup, jobs left `running` by a crash are requeued, or failed when attempts are exhausted. Recovery assumes a single API process; running several workers needs a lease/heartbeat first.
+- **Upload limits.** A declared `Content-Length` above the cap is refused with `413` before the body is parsed. A client that omits the header is still bounded by the per-file check after reading.
+- Both endpoints share `analysis_service.run`, so fusion, status and wording cannot drift.
+
+Open: artifact/observation/entity/assessment tables and routes, authentication, evidence retention, a lease for multiple workers, container-portable registry paths.
 
 ## 3. Target module boundaries
 

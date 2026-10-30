@@ -16,6 +16,9 @@ def rate_limit(request: Request) -> None:
     now = time.monotonic()
     window = settings.rate_limit_window_seconds
     client = request.client.host if request.client else "unknown"
+    if len(_hits) > 1024:  # drop idle clients so the table cannot grow without bound
+        for key in [k for k, v in _hits.items() if not v or now - v[-1] > window]:
+            del _hits[key]
     hits = _hits[client]
     while hits and now - hits[0] > window:
         hits.popleft()

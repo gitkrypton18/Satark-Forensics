@@ -27,3 +27,12 @@ Done with evidence (37 backend tests, 96 ML tests, real PostgreSQL readiness 200
 - [x] Environment-only database credentials, restricted CORS, rate limit, upload type/size limits.
 
 Still open: migrations/persistence, durable jobs/retries/idempotency, artifact/job/observation/assessment routes, authentication/authorization, portable registry paths for containers (the registry holds absolute `F:\` bundle paths), distributed rate limiting, preserved assessments across model versions, UI-to-persistence tests. Next action: background job processing with persisted results, then the frontend.
+
+## Progress 2026-10-31 (jobs)
+
+- [x] Durable background jobs with persisted results, idempotency, bounded retries of transient failures, atomic claim, and startup recovery of interrupted jobs (test_jobs, including a lifecycle test on real PostgreSQL).
+- [x] Safe failures: a failed job keeps its record and a short error type; bad input is not retried.
+- [x] Original uploads for file jobs are stored by SHA-256 outside the web root.
+- [x] Job creation and status routes under `/api/v1/jobs`; a declared oversize body is refused before parsing.
+
+Still open: artifact/observation/entity/assessment routes and tables, authentication/authorization, retention policy for stored evidence, a worker lease for more than one API process, container-portable registry paths. Phase 03 is not accepted.

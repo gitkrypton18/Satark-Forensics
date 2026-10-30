@@ -29,3 +29,7 @@ For every requirement, retain an actual input, produced result and source/versio
 ## Backend integration status (2026-10-31)
 
 Implemented and tested on the Windows host: a synchronous `POST /api/v1/analyze` over the saved pipeline for text, URL, image, PDF, EML and audio inputs; fixed trusted model root; upload/size/rate/CORS protections; database and registry readiness; deterministic risk fusion with reasons and limitations and no "safe" level. Still required from the list above: persisted evidence and jobs, authentication, frontend intake/results, container-portable registry, incident/review workflow, and independent accuracy evidence. Integration tests used synthetic samples and demonstrate wiring only.
+
+## Backend jobs status (2026-10-31)
+
+Added to the integration above: background analysis jobs with persisted results, idempotent submission, retries and crash recovery, and hash-named original evidence for file jobs. Verified with 51 backend tests (including real PostgreSQL), 96 ML tests, and a live text and audio job. Still required: authentication, persisted artifacts/entities/incidents, retention policy, the investigator frontend, and independent accuracy evidence.

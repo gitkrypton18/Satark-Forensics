@@ -23,6 +23,10 @@ class Settings(BaseSettings):
     rate_limit_requests: int = 20
     rate_limit_window_seconds: int = 60
     max_concurrent_analyses: int = 2
+    # Original evidence for background file jobs, named by SHA-256. Outside the web root.
+    upload_dir: Path = REPO_ML_DIR.parent / "data" / "local" / "uploads"
+    job_max_workers: int = 2
+    job_max_attempts: int = 2
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 

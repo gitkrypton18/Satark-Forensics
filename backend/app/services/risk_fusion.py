@@ -19,7 +19,6 @@ SOCIAL_TEXT = {
     "reward_bait": "Reward/prize bait language",
     "financial_pressure": "Financial pressure language",
 }
-CREDENTIAL_INTENTS = {"OTP / Credential Theft", "Fake KYC", "Bank Account Freeze"}
 
 ALWAYS_LIMITATIONS = (
     "Scores are uncalibrated research-model outputs, not probabilities of fraud.",

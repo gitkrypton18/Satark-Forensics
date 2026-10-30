@@ -1,8 +1,11 @@
-"""Upload validation and server-controlled temporary storage."""
+"""Upload validation and server-controlled storage."""
+import hashlib
 import os
 import tempfile
 from contextlib import contextmanager
 from pathlib import Path
+
+from fastapi import Request
 
 from app.core.config import settings
 
@@ -16,6 +19,7 @@ _ALLOWED = {
     ".wav": ("audio", lambda b: b[:4] == b"RIFF" and b[8:12] == b"WAVE"),
     ".mp3": ("audio", lambda b: b.startswith(b"ID3") or (len(b) > 1 and b[0] == 0xFF and b[1] & 0xE0 == 0xE0)),
 }
+_MULTIPART_OVERHEAD = 64 * 1024
 
 
 class UploadRejected(ValueError):
@@ -24,25 +28,33 @@ class UploadRejected(ValueError):
         self.status = status
 
 
-def classify_upload(filename: str | None, head: bytes) -> str:
+def reject_oversized_request(request: Request) -> None:
+    """Refuse an announced body that is too large before it is parsed or buffered."""
+    declared = request.headers.get("content-length")
+    if declared and declared.isdigit():
+        limit = max(settings.max_upload_bytes, settings.max_audio_upload_bytes) + _MULTIPART_OVERHEAD
+        if int(declared) > limit:
+            raise UploadRejected(f"Request exceeds {limit} byte limit", 413)
+
+
+def validate_upload(filename: str | None, data: bytes) -> tuple[str, str]:
+    """Return (kind, suffix) or raise UploadRejected. Content must match the extension."""
     suffix = Path(filename or "").suffix.lower()
     if suffix not in _ALLOWED:
         raise UploadRejected("Unsupported file type; allowed: " + ", ".join(sorted(_ALLOWED)), 415)
     kind, check = _ALLOWED[suffix]
-    if not head or not check(head):
+    if not data or not check(data[:100_000]):
         raise UploadRejected("File content does not match its extension", 415)
-    return kind
+    limit = settings.max_audio_upload_bytes if kind == "audio" else settings.max_upload_bytes
+    if len(data) > limit:
+        raise UploadRejected(f"File exceeds {limit} byte limit", 413)
+    return kind, suffix
 
 
 @contextmanager
 def stored_upload(filename: str | None, data: bytes):
-    """Validate, write to a server-chosen temp path (client filename only
-    contributes a vetted suffix), and always delete afterward."""
-    kind = classify_upload(filename, data[:100_000])
-    limit = settings.max_audio_upload_bytes if kind == "audio" else settings.max_upload_bytes
-    if len(data) > limit:
-        raise UploadRejected(f"File exceeds {limit} byte limit", 413)
-    suffix = Path(filename).suffix.lower()
+    """Synchronous path: write to a server-chosen temp file and always delete it."""
+    kind, suffix = validate_upload(filename, data)
     descriptor, name = tempfile.mkstemp(prefix="satark_upload_", suffix=suffix)
     try:
         with os.fdopen(descriptor, "wb") as handle:
@@ -55,8 +67,27 @@ def stored_upload(filename: str | None, data: bytes):
             pass
 
 
-async def read_limited(upload, kind_hint_name: str | None) -> bytes:
-    """Read at most the largest allowed size + 1 so oversize is detected without buffering unboundedly."""
+def save_durable(filename: str | None, data: bytes) -> tuple[str, str, str]:
+    """Background path: keep the original evidence on disk, named by its SHA-256 so the
+    client filename never reaches the filesystem. Returns (kind, path, sha256)."""
+    kind, suffix = validate_upload(filename, data)
+    digest = hashlib.sha256(data).hexdigest()
+    directory = Path(settings.upload_dir)
+    directory.mkdir(parents=True, exist_ok=True)
+    target = directory / f"{digest}{suffix}"
+    if not target.exists():
+        descriptor, temporary = tempfile.mkstemp(dir=directory, suffix=".part")
+        try:
+            with os.fdopen(descriptor, "wb") as handle:
+                handle.write(data)
+            os.replace(temporary, target)
+        finally:
+            if os.path.exists(temporary):
+                os.unlink(temporary)
+    return kind, str(target), digest
+
+
+async def read_limited(upload) -> bytes:
+    """Read at most the largest allowed size + 1 so an oversize file is detected."""
     cap = max(settings.max_upload_bytes, settings.max_audio_upload_bytes) + 1
-    data = await upload.read(cap)
-    return data
+    return await upload.read(cap)
