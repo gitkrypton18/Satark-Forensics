@@ -1,63 +1,73 @@
 # Satark-Forensics
 
-Satark-Forensics is the **SFIC (Satark Fraud Intelligence & Correlation)** platform: an AI-assisted cyber-fraud intelligence workspace for collecting suspicious artifacts, extracting observations, correlating entities, and producing explainable risk assessments.
+Satark-Forensics is an AI-assisted, multilingual cyber-fraud intelligence platform for analysing suspicious messages, URLs, emails, screenshots, documents, and calls. It converts unstructured evidence into explainable risk assessments, connected incidents, and campaign-level intelligence for investigators.
 
-## Phase 0 foundation
+## Core capabilities
 
-This repository currently contains the platform foundation:
+- Multimodal fraud-evidence ingestion
+- Multilingual text extraction and analysis
+- Suspicious URL, domain, email, phone, account, and wallet detection
+- Explainable risk scoring with evidence-backed reasons
+- Entity extraction and cross-artifact correlation
+- Incident creation and investigation workflows
+- Coordinated fraud-campaign detection
+- Investigator copilot for evidence discovery and case summarisation
 
-- FastAPI backend with versioned health endpoints and typed domain contracts
-- Next.js + TypeScript frontend shell
-- PostgreSQL with the `vector` extension through Docker Compose
-- Environment configuration and a minimal local developer workflow
-- Core pipeline contracts: `Artifact → Observation → Entity → RiskAssessment → Incident → Campaign`
-
-No TRINETRA code or modules are used in this repository.
-
-## Repository layout
+## Intelligence model
 
 ```text
-backend/        FastAPI service and domain contracts
-frontend/       Next.js/TypeScript web shell
-data/           Database initialization scripts
-docker/         Container-specific files
-docs/           Architecture and API notes
-scripts/        Local setup helpers
-tests/          Cross-service smoke-test notes
+Artifact → Observation → Entity → Risk Assessment → Incident → Campaign
 ```
 
-## Run locally
+Every conclusion must remain traceable to its source artifact. Automated outputs are decision support, not replacements for investigator judgement.
 
-1. Copy `.env.example` to `.env` and adjust values if needed.
-2. Start infrastructure and services:
+## Technology
 
-   ```bash
-   docker compose up --build
-   ```
+- **Backend:** FastAPI and Python
+- **Frontend:** Next.js, React, and TypeScript
+- **Database:** PostgreSQL with pgvector
+- **Runtime:** Docker Compose
 
-3. Open the frontend at `http://localhost:3000`.
-4. Check the API at `http://localhost:8000/api/v1/health/live` and `http://localhost:8000/api/v1/health/ready`.
+## Repository structure
 
-For backend-only development:
+```text
+backend/        API, domain contracts, services, and tests
+frontend/       Investigator-facing web application
+data/           Database initialization assets
+docs/           Product and engineering documentation
+tests/          Cross-service validation guidance
+```
+
+## Documentation
+
+- [Product Requirements](docs/PRD.md)
+- [Technical Requirements](docs/TRD.md)
+- [System Architecture](docs/ARCHITECTURE.md)
+- [Backend Design](docs/BACKEND.md)
+- [Frontend Integration](docs/FRONTEND_INTEGRATION.md)
+- [Database Schema](docs/DATABASE_SCHEMA.md)
+
+## Local development
+
+Copy `.env.example` to `.env`, then start the application:
 
 ```bash
-cd backend
-python -m venv .venv
-.venv\Scripts\activate       # Windows
-pip install -r requirements.txt
-uvicorn app.main:app --reload --port 8000
+docker compose up --build
 ```
 
-For frontend-only development:
+Services:
 
-```bash
-cd frontend
-npm install
-npm run dev
-```
+- Web application: `http://localhost:3000`
+- API documentation: `http://localhost:8000/docs`
+- API liveness: `http://localhost:8000/api/v1/health/live`
+- API readiness: `http://localhost:8000/api/v1/health/ready`
 
-## Contracts
+If port `5433` is already in use, set `POSTGRES_PORT` in `.env` to another free host port.
 
-The contract models are intentionally transport-friendly and do not contain provider-specific AI behavior. They establish stable boundaries for future ingestion, enrichment, scoring, investigation, and campaign workflows.
+## Development principles
 
-See `backend/app/domain/contracts.py` and `docs/ARCHITECTURE.md`.
+- Preserve evidence provenance from ingestion to final conclusion.
+- Keep risk scores explainable and reproducible.
+- Separate raw evidence, extracted observations, resolved entities, and analyst decisions.
+- Treat AI output as untrusted until validated.
+- Protect sensitive evidence through least-privilege access and auditable actions.
