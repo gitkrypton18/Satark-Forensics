@@ -1,0 +1,138 @@
+# Frontend and Backend Integration
+
+Delivery/context references: [DELIVERY_PLAN.md](DELIVERY_PLAN.md) and [PROJECT_CONTEXT.md](PROJECT_CONTEXT.md). Model evaluation/status boundaries are defined in [ML_TRAINING.md](ML_TRAINING.md).
+
+## 1. Purpose
+
+This document defines how the Next.js investigator interface communicates with the FastAPI backend. It keeps transport details, authorization, loading states, and error behavior consistent across features.
+
+## 2. Integration boundary
+
+- The browser communicates only with the versioned backend API.
+- The frontend never reads PostgreSQL or object storage directly.
+- External intelligence and AI providers are called only by backend adapters.
+- Authorization is enforced by the backend even when the UI hides unavailable actions.
+- Generated API types should come from the backend OpenAPI document once stable resource routes are implemented.
+
+## 3. Configuration
+
+`NEXT_PUBLIC_API_BASE_URL` identifies the browser-visible API base URL.
+
+```text
+Local:      http://localhost:8000/api/v1
+Deployed:   https://<api-host>/api/v1
+```
+
+Do not place API keys, database credentials, provider secrets, or private service URLs in `NEXT_PUBLIC_*` variables because they are exposed to the browser bundle.
+
+## 4. Recommended frontend structure
+
+```text
+frontend/
+├── app/
+│   ├── artifacts/
+│   ├── entities/
+│   ├── incidents/
+│   ├── campaigns/
+│   └── search/
+├── components/
+│   ├── evidence/
+│   ├── risk/
+│   ├── graph/
+│   └── shared/
+├── lib/
+│   ├── api-client.ts
+│   ├── api-types.ts
+│   ├── errors.ts
+│   └── auth.ts
+└── hooks/
+```
+
+The current frontend is a shell. This structure is a target for incremental feature work, not a parallel replacement application.
+
+## 5. API client rules
+
+- Use one typed API client for base URL, authentication, correlation IDs, serialization, and error parsing.
+- Pass `Accept: application/json` and an appropriate `Content-Type` for JSON requests.
+- Use multipart upload or signed-upload flows for binary evidence; never encode large files in JSON.
+- Propagate an idempotency key for retryable create actions.
+- Treat non-2xx responses as structured application errors rather than generic exceptions.
+- Abort obsolete requests when the user changes route, query, or selection.
+- Do not retry authorization, validation, or conflict responses automatically.
+
+## 6. State ownership
+
+- **URL state:** search terms, filters, sort order, selected tabs, and shareable view state.
+- **Server state:** artifacts, jobs, entities, assessments, incidents, campaigns, and permissions.
+- **Local UI state:** modal visibility, unsaved form input, temporary selection, and presentation preferences.
+- **Upload state:** selected files, client validation, transfer progress, and server acknowledgement.
+
+Avoid copying the same server record into multiple client stores. Cache records by stable ID and invalidate only the affected queries after a mutation.
+
+## 7. Core interaction flows
+
+### Artifact submission
+
+1. Validate file count, size, and supported type in the UI for immediate feedback.
+2. Submit evidence and display transfer progress.
+3. Receive `artifact_id` and `analysis_job_id`.
+4. Navigate to the artifact view and show the original evidence metadata immediately.
+5. Subscribe or poll for analysis status with bounded backoff.
+6. Render observations and risk reasons as they become available.
+7. Preserve a failed state with retry guidance; never imply analysis completed when it did not.
+
+### Incident workspace
+
+1. Load incident metadata and permissions first.
+2. Load evidence timeline, entity links, assessments, and notes as independent panels.
+3. Mutations use optimistic UI only when rollback is safe; assignment and disposition changes should wait for server confirmation.
+4. Show who made a decision, when it was made, and whether it was automated or analyst-authored.
+
+### Copilot query
+
+1. Send the active investigation scope and user question, not an arbitrary client-built evidence dump.
+2. Display streaming progress only when the backend supports it.
+3. Render source citations beside each relevant claim.
+4. Clearly style uncertainty, inference, missing evidence, and refusal states.
+5. Never execute a suggested action automatically.
+
+## 8. Loading, empty, and error states
+
+Every data panel must distinguish:
+
+- Initial loading
+- Refreshing existing data
+- Empty but valid result
+- Permission denied
+- Validation failure
+- Dependency/provider delay
+- Analysis failure with retry option
+- Offline or unreachable API
+
+The UI must not convert missing, queued, or failed analysis into a zero-risk result.
+
+## 9. Risk presentation
+
+- Display score and level together with reasons and evidence references.
+- Show confidence separately from risk severity.
+- Identify the assessment version and whether an analyst reviewed it.
+- Allow users to open the exact supporting artifact or observation.
+- Use colour as a secondary cue; labels and icons must remain understandable without colour.
+
+## 10. Security requirements
+
+- Render evidence as inert content; sanitize any rich text and block active HTML.
+- Do not persist sensitive evidence in local storage, analytics, or client logs.
+- Use secure authentication cookies where supported and protect state-changing requests against CSRF.
+- Prevent URLs from becoming executable links until their safety state and display policy are known.
+- Apply permission checks to routes, controls, downloads, and exports, while relying on backend enforcement as authoritative.
+
+## 11. Contract validation
+
+Integration is accepted when frontend type generation, backend OpenAPI, API contract tests, and end-to-end flows agree. A screen mockup or hard-coded response is not integration completion evidence.
+
+## 12. Model results and first integrated workflow
+
+First deliver a submitted message with an embedded URL, real job progress, persisted observations and assessment, source-linked explanations, and reloadable results. Display classifier task/category separately from overall risk level and review status; general spam must not silently become confirmed financial fraud. Show model/version and analysis coverage when relevant to interpreting a result.
+
+Screenshot views retain original image and extracted text; audio views distinguish uploaded audio from text-only transcript analysis. Expose OCR/ASR failures and unavailable gated-model capabilities explicitly. Similarity results are proposed related evidence, not confirmed campaigns. Missing feed matches or unavailable analysis must never become a safe badge. Use clearly fictional fixtures for demonstration and retain their origin labels.
