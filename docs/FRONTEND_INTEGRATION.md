@@ -48,7 +48,7 @@ frontend/
 └── hooks/
 ```
 
-The current frontend is a shell. This structure is a target for incremental feature work, not a parallel replacement application.
+The frontend is now the Trinetra Forensics interface adapted to Satark (see the implemented-frontend section at the end of this document). The structure above remains a target for later features such as incidents and campaigns.
 
 ## 5. API client rules
 
@@ -148,3 +148,24 @@ For audio, PDFs and any slow input, submit with `POST /api/v1/jobs` (send an `Id
 ## Authentication (2026-10-31)
 
 All analysis routes need `Authorization: Bearer <token>`. Flow: `POST /api/v1/auth/login` (or `/auth/register` for the very first account) returns `{access_token, user: {username, role}}`; store the token, attach it to every call, and on any `401` clear it and go to the login page. `GET /auth/me` restores the session after a reload. `POST /auth/change-password` returns a fresh token (the old one stops working). Show the admin screen (`/auth/users`) only when `role` is `admin`; the server enforces it regardless. Handle `403` (not allowed), `409` (username taken), `429` (too many attempts) with plain messages. A job is visible only to its creator, so a `404` on a job id can mean "not yours". `GET /api/v1/jobs` returns the caller's history.
+
+## Implemented frontend (2026-10-31)
+
+Source: the owner's Trinetra Forensics frontend (MIT, same owner), used as the skeleton for the theme, shell, buttons, animations, cards, matrix-rain intro, hero and login pages, with all bank/CDR/IPDR features and the LLM copilot removed and Satark features added. Stack: Next.js 16, React 19, Tailwind 4, Radix-based UI kit, Framer Motion, Sonner toasts.
+
+Flow and routes:
+
+| Step | Route | What it does |
+|---|---|---|
+| Intro | `/` | Falling-character matrix intro, then the landing hero; "Analyse evidence" leads to sign-in. |
+| Sign in | `/login`, `/signup` | Trinetra-style pages. `/signup` works only for the first account (admin) or when `AUTH_ALLOW_SIGNUP` is on. |
+| Overview | `/dashboard` | Flip KPI cards, risk distribution bars, recent activity, from `GET /jobs`. |
+| Ingestion | `/analyze` | Paste text (message, URL, email, transcript) or drop a file (PNG, JPG, PDF, EML, WAV, MP3). Submits a background job with an idempotency key, shows a radar loader with the real stage (queued, running), then the dossier. |
+| Final output | `/history/[id]`, inline on `/analyze` | Risk rating (never "safe"), why (signals with source and strength), extracted indicators with copy, extracted text for files, model scores, reputation feed status, limitations, pipeline notes, job metadata. |
+| History | `/history` | Filterable table of the caller's jobs (admins see all). |
+| Admin | `/users` | Admin only: create investigators, disable or enable accounts. |
+| Account | `/settings` | Change password, service status from `/health/ready`, sign out. |
+
+API access: the browser calls same-origin `/api/v1/...`; `next.config.ts` rewrites it to `APP_BACKEND_URL` (build-time). The token is stored in `localStorage` and attached as a bearer token; a 401 clears it and returns to `/login`.
+
+Not built (no backend support yet, so no placeholder screens): incidents, campaigns, entity search, reports/PDF export, the copilot, QR and live-page analysis.

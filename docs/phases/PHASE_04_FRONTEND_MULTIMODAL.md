@@ -16,3 +16,13 @@ Status: planned. Saturday/Sunday 2026-10-31 to 2026-11-01 targets. References: [
 ## Acceptance and handoff
 
 Verify actual browser behaviour for supported inputs, progress, partial failures, legitimate examples, saved-result reload and model provenance. Mocks/build success alone are insufficient. Record missing components and unsupported modalities. Next: [Phase 05](PHASE_05_VERIFICATION_HANDOFF.md).
+
+## Progress 2026-10-31
+
+Done and exercised in a real browser against the live backend and PostgreSQL (production build, signed in, ingestion to dossier):
+
+- [x] Trinetra-based interface connected to real contracts: sign-in, job submission with idempotency, status polling, result dossier, reloadable history, admin user management.
+- [x] Display of risk rating, reasons with source and strength, extracted indicators, extracted text, model scores (labelled uncalibrated), reputation feed status, limitations and job provenance. No result is labelled safe.
+- [x] File intake (screenshot, PDF, EML, audio) through the same job flow; the backend side was verified with real files earlier.
+
+Not yet verified or built: uploading a file through the browser UI (the backend path is tested; the UI file picker is type-checked and built but was not driven with a real file), original-evidence preview, translation display, Gujarati rendering check, incident and campaign pages, accessibility audit, mobile layout review.
