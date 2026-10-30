@@ -15,8 +15,10 @@ backend/
 │   │   ├── router.py
 │   │   └── routes/
 │   │       ├── analyze.py          POST /api/v1/analyze (synchronous)
-│   │       ├── jobs.py             POST /api/v1/jobs, GET /api/v1/jobs/{id} (background)
+│   │       ├── auth.py             /auth/register, login, me, logout, change-password, users
+│   │       ├── jobs.py             /jobs (create, list, status) — background analysis
 │   │       └── health.py           /health/live, /health/ready (DB + model registry)
+│   ├── api/deps.py                 current_user / require_admin dependencies
 │   ├── core/
 │   │   ├── config.py               environment-only settings
 │   │   ├── database.py             read-only PostgreSQL probe
@@ -27,6 +29,8 @@ backend/
 │   │   ├── ml_service.py           fixed-path adapter over ml/src (src.analyze_local)
 │   │   ├── file_ingestion.py       type/magic-byte/size validation, temp + durable storage
 │   │   ├── analysis_service.py     single finalization path (model run + fusion + status)
+│   │   ├── auth_service.py         password hashing, signed tokens, throttling, roles
+│   │   ├── auth_store.py           users table (PostgreSQL)
 │   │   ├── job_store.py            PostgreSQL job state, idempotency, crash recovery
 │   │   ├── job_runner.py           bounded worker pool, retry of transient failures
 │   │   └── risk_fusion.py          deterministic risk fusion and explanations
@@ -69,7 +73,20 @@ Verified 2026-10-31: 51 backend tests (including a lifecycle test against real P
 - **Upload limits.** A declared `Content-Length` above the cap is refused with `413` before the body is parsed. A client that omits the header is still bounded by the per-file check after reading.
 - Both endpoints share `analysis_service.run`, so fusion, status and wording cannot drift.
 
-Open: artifact/observation/entity/assessment tables and routes, authentication, evidence retention, a lease for multiple workers, container-portable registry paths.
+Open: artifact/observation/entity/assessment tables and routes, evidence retention, a lease for multiple workers, container-portable registry paths.
+
+## 2c. Implemented: authentication and authorization
+
+Verified 2026-10-31: 66 backend tests (including real-PostgreSQL tests for the user table and job store) and a live run against the real server and database.
+
+- **Accounts.** A `users` table in PostgreSQL: unique lowercase `username`, `password_hash`, `role` (`admin` or `analyst`), `token_version`, `disabled`. Passwords use PBKDF2-HMAC-SHA256, 210,000 iterations, a per-user salt, constant-time comparison, and a dummy hash for unknown usernames so timing does not reveal which usernames exist. Minimum length is `AUTH_MIN_PASSWORD_LENGTH` (default 10).
+- **Tokens.** Short-lived HS256 tokens (default 12 h) sent as `Authorization: Bearer`. A token carries `token_version`; it is checked against the database on every request, so changing the password or disabling the account signs out all earlier tokens at once. `AUTH_SECRET` (at least 32 characters) is required when `APP_ENV=production`; the server refuses to start without it. In development a random per-process key is used and tokens end on restart.
+- **Sign-up policy.** The first account ever registered becomes `admin` (the check and insert are serialized by a table lock). After that, `POST /auth/register` returns 403 unless `AUTH_ALLOW_SIGNUP` is on; administrators create accounts with `POST /auth/users`. `ADMIN_USERNAME`/`ADMIN_PASSWORD` can create the first admin at startup if no users exist.
+- **Throttling.** `AUTH_MAX_FAILED_LOGINS` (default 8) failures lock a username for `AUTH_LOCK_MINUTES` (default 5); `/auth/*` write routes also share the per-IP rate limit. Lockout state is in memory (per process).
+- **Endpoints.** `POST /auth/register`, `POST /auth/login`, `GET /auth/me`, `POST /auth/logout` (stateless; the client drops its token), `POST /auth/change-password` (returns a fresh token), and admin-only `GET /auth/users`, `POST /auth/users`, `POST /auth/users/{username}/disable|enable` (an admin cannot disable themself).
+- **Protected routes.** `/analyze`, `/jobs` (create, list, status) require a valid token. A job belongs to its creator: other analysts get 404, administrators can see every job, and `GET /jobs` lists the caller's recent jobs (all jobs for admins). Idempotency keys are scoped per user.
+
+Known limits: lockout state is not shared across processes; tokens are bearer tokens, so the frontend must keep them safe from XSS; there is no refresh token, password-reset email, or multi-factor step; the audit log is not built.
 
 ## 3. Target module boundaries
 

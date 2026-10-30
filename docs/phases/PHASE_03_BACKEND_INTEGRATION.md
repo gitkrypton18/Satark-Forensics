@@ -36,3 +36,11 @@ Still open: migrations/persistence, durable jobs/retries/idempotency, artifact/j
 - [x] Job creation and status routes under `/api/v1/jobs`; a declared oversize body is refused before parsing.
 
 Still open: artifact/observation/entity/assessment routes and tables, authentication/authorization, retention policy for stored evidence, a worker lease for more than one API process, container-portable registry paths. Phase 03 is not accepted.
+
+## Progress 2026-10-31 (authentication)
+
+- [x] Users table, password hashing, bearer tokens with server-side revocation, roles, login throttling, first-admin bootstrap, admin user management.
+- [x] Analysis and job routes require authentication; jobs are scoped to their creator (admins see all); `GET /jobs` history.
+- [x] Tests: 66 backend tests including real PostgreSQL; live end-to-end run.
+
+Still open: artifact/entity/incident tables and routes, audit log, refresh tokens or cookie sessions if wanted, multi-process throttling, retention policy for evidence, portable registry paths.

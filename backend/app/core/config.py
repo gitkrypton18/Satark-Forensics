@@ -28,6 +28,17 @@ class Settings(BaseSettings):
     job_max_workers: int = 2
     job_max_attempts: int = 2
 
+    # Authentication. auth_secret is required when app_env == "production".
+    auth_secret: str | None = None
+    auth_token_ttl_hours: int = 12
+    # The first account (admin) can always register; later accounts need this or an admin.
+    auth_allow_signup: bool = False
+    auth_min_password_length: int = 10
+    auth_max_failed_logins: int = 8
+    auth_lock_minutes: int = 5
+    admin_username: str | None = None
+    admin_password: str | None = None
+
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
 

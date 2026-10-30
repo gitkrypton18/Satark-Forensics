@@ -21,7 +21,7 @@ def store(monkeypatch):
     calls = {"created": [], "submitted": []}
     monkeypatch.setattr(job_store, "ensure_schema", lambda: None)
 
-    def create(payload, key=None):
+    def create(payload, key=None, owner=None):
         calls["created"].append((payload, key))
         return calls.setdefault("id", uuid4()), key != "repeat"
 
@@ -79,7 +79,7 @@ def test_declared_oversize_body_is_rejected_before_parsing(store):
 def test_job_status_does_not_expose_original_request(monkeypatch):
     job_id, now = uuid4(), datetime.now(timezone.utc)
     monkeypatch.setattr(job_store, "get", lambda identifier: {
-        "id": job_id, "status": "succeeded", "request": {"text": "secret", "path": "C:/x"},
+        "id": job_id, "owner": "tester", "status": "succeeded", "request": {"text": "secret", "path": "C:/x"},
         "result": {"assessment_status": "research_assessment_review_required"},
         "error": None, "attempts": 1, "created_at": now, "updated_at": now,
         "started_at": now, "finished_at": now})
@@ -148,9 +148,13 @@ def test_store_lifecycle_against_postgres(monkeypatch):
     job_store.reset_for_tests()
     job_store.ensure_schema()
     key = f"test-{uuid4()}"
-    job_id, created = job_store.create({"kind": "message", "text": "x"}, key)
-    again, created_again = job_store.create({"kind": "message", "text": "other"}, key)
+    ana, ben = f"ana-{uuid4().hex[:8]}", f"ben-{uuid4().hex[:8]}"
+    job_id, created = job_store.create({"kind": "message", "text": "x"}, key, ana)
+    again, created_again = job_store.create({"kind": "message", "text": "other"}, key, ana)
     assert created and not created_again and again == job_id  # idempotent
+    other, created_other = job_store.create({"kind": "message", "text": "x"}, key, ben)
+    assert created_other and other != job_id  # keys are scoped per owner
+    assert [j["id"] for j in job_store.list_jobs(ana)] == [job_id]
 
     assert job_store.claim(job_id) and not job_store.claim(job_id)  # exactly one claimant
     assert job_store.retry_or_fail(job_id, "RuntimeError") == "queued"  # attempt 1 of 2
@@ -165,3 +169,6 @@ def test_store_lifecycle_against_postgres(monkeypatch):
     job_store.succeed(crashed, {"ok": True})
     row = job_store.get(crashed)
     assert row["status"] == "succeeded" and row["result"] == {"ok": True} and row["error"] is None
+    from app.core.database import connect
+    with connect() as connection:  # leave the shared test database clean
+        connection.execute("DELETE FROM analysis_jobs WHERE owner = ANY(%s) OR id = %s", ([ana, ben], crashed))

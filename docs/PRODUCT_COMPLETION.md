@@ -33,3 +33,7 @@ Implemented and tested on the Windows host: a synchronous `POST /api/v1/analyze`
 ## Backend jobs status (2026-10-31)
 
 Added to the integration above: background analysis jobs with persisted results, idempotent submission, retries and crash recovery, and hash-named original evidence for file jobs. Verified with 51 backend tests (including real PostgreSQL), 96 ML tests, and a live text and audio job. Still required: authentication, persisted artifacts/entities/incidents, retention policy, the investigator frontend, and independent accuracy evidence.
+
+## Authentication status (2026-10-31)
+
+Backend authentication and authorization (roles, revocable tokens, throttling, per-user job ownership) are implemented and tested. Still required: the login/UI, an audit log of analyst actions, persisted artifacts/entities/incidents, and an evidence retention policy.

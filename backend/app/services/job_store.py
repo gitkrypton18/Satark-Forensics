@@ -18,19 +18,21 @@ CREATE TABLE IF NOT EXISTS analysis_jobs (
   error TEXT,
   attempts INTEGER NOT NULL DEFAULT 0,
   idempotency_key TEXT,
+  owner TEXT,
   created_at TIMESTAMPTZ NOT NULL,
   updated_at TIMESTAMPTZ NOT NULL,
   started_at TIMESTAMPTZ,
   finished_at TIMESTAMPTZ
 );
 ALTER TABLE analysis_jobs ADD COLUMN IF NOT EXISTS idempotency_key TEXT;
+ALTER TABLE analysis_jobs ADD COLUMN IF NOT EXISTS owner TEXT;
 CREATE INDEX IF NOT EXISTS analysis_jobs_created_at_idx ON analysis_jobs (created_at DESC);
 CREATE UNIQUE INDEX IF NOT EXISTS analysis_jobs_idempotency_idx
   ON analysis_jobs (idempotency_key) WHERE idempotency_key IS NOT NULL;
 """
 
 _COLUMNS = ("id", "status", "request", "result", "error", "attempts",
-            "created_at", "updated_at", "started_at", "finished_at")
+            "created_at", "updated_at", "started_at", "finished_at", "owner")
 _schema_ready = False
 
 
@@ -59,16 +61,19 @@ def reset_for_tests() -> None:
     _schema_ready = False
 
 
-def create(request: dict, idempotency_key: str | None = None) -> tuple[UUID, bool]:
-    """Insert a queued job. A repeated idempotency key returns the original job."""
+def create(request: dict, idempotency_key: str | None = None, owner: str | None = None) -> tuple[UUID, bool]:
+    """Insert a queued job. A repeated idempotency key returns the original job.
+    Keys are scoped to the owner so one user's key can never reach another's job."""
+    if idempotency_key and owner:
+        idempotency_key = f"{owner}:{idempotency_key}"
     job_id, now = uuid4(), _now()
     with _connect() as connection:
         row = connection.execute(
-            """INSERT INTO analysis_jobs (id,status,request,idempotency_key,created_at,updated_at)
-               VALUES (%s,'queued',%s,%s,%s,%s)
+            """INSERT INTO analysis_jobs (id,status,request,idempotency_key,owner,created_at,updated_at)
+               VALUES (%s,'queued',%s,%s,%s,%s,%s)
                ON CONFLICT (idempotency_key) WHERE idempotency_key IS NOT NULL DO NOTHING
                RETURNING id""",
-            (job_id, json.dumps(request), idempotency_key, now, now),
+            (job_id, json.dumps(request), idempotency_key, owner, now, now),
         ).fetchone()
         if row is not None:
             return row[0], True
@@ -151,3 +156,15 @@ def get(job_id: UUID) -> dict | None:
             f"SELECT {','.join(_COLUMNS)} FROM analysis_jobs WHERE id=%s", (job_id,)
         ).fetchone()
     return dict(zip(_COLUMNS, row)) if row else None
+
+
+def list_jobs(owner: str | None, limit: int = 50) -> list[dict]:
+    """Recent jobs as light summaries (no request or full result). owner=None lists all."""
+    where, args = ("WHERE owner=%s", (owner, limit)) if owner else ("", (limit,))
+    with _connect() as connection:
+        rows = connection.execute(
+            f"""SELECT id,status,owner,created_at,finished_at,request->>'kind',
+                       result->'risk_assessment'->>'risk_level'
+                FROM analysis_jobs {where} ORDER BY created_at DESC LIMIT %s""", args).fetchall()
+    keys = ("id", "status", "owner", "created_at", "finished_at", "kind", "risk_level")
+    return [dict(zip(keys, row)) for row in rows]

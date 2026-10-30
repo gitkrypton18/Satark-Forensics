@@ -7,13 +7,14 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.api.router import api_router
 from app.core.config import settings
 from app.services import ml_service
-from app.services import job_runner, job_store
+from app.services import auth_service, auth_store, job_runner, job_store
 
 logger = logging.getLogger("sfic")
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
+    auth_service.validate_config()  # refuses to start in production without AUTH_SECRET
     if settings.preload_models:
         ok, detail = ml_service.registry_status()
         if ok:
@@ -23,6 +24,8 @@ async def lifespan(_: FastAPI):
             logger.error("model registry unavailable: %s", detail)
         try:
             job_store.ensure_schema()
+            auth_store.ensure_schema()
+            auth_service.bootstrap_admin()
             logger.info("resumed %d queued job(s)", job_runner.resume_queued())
         except Exception as error:
             logger.warning("job store unavailable at startup: %s", type(error).__name__)
@@ -39,6 +42,6 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=[settings.frontend_origin],
     allow_methods=["GET", "POST"],
-    allow_headers=["Content-Type", "Idempotency-Key"],
+    allow_headers=["Content-Type", "Idempotency-Key", "Authorization"],
 )
 app.include_router(api_router, prefix="/api/v1")

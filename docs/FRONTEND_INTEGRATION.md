@@ -144,3 +144,7 @@ Screenshot views retain original image and extracted text; audio views distingui
 ## Background jobs (2026-10-31)
 
 For audio, PDFs and any slow input, submit with `POST /api/v1/jobs` (send an `Idempotency-Key` so a retried click does not create a second job), then poll `GET /api/v1/jobs/{id}` every 1-2 seconds until `status` is `succeeded` or `failed`. Show `queued`, `running`, then the result (same shape as `/analyze`). A `failed` job carries a short error type; offer a retry that sends a new idempotency key. Keep `/analyze` for short pasted text.
+
+## Authentication (2026-10-31)
+
+All analysis routes need `Authorization: Bearer <token>`. Flow: `POST /api/v1/auth/login` (or `/auth/register` for the very first account) returns `{access_token, user: {username, role}}`; store the token, attach it to every call, and on any `401` clear it and go to the login page. `GET /auth/me` restores the session after a reload. `POST /auth/change-password` returns a fresh token (the old one stops working). Show the admin screen (`/auth/users`) only when `role` is `admin`; the server enforces it regardless. Handle `403` (not allowed), `409` (username taken), `429` (too many attempts) with plain messages. A job is visible only to its creator, so a `404` on a job id can mean "not yours". `GET /api/v1/jobs` returns the caller's history.
