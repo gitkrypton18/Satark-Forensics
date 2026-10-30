@@ -1,0 +1,9 @@
+# Optional: screenshot/PDF/audio extraction. Not needed for the default text pipeline or CI.
+# Also needs system Tesseract (with eng, hin, guj data) and ffmpeg on PATH, plus the Whisper
+# and fastText model files under the resource root (see docs/DEPLOYMENT.md).
+Pillow==12.3.0
+PyMuPDF==1.28.0
+torch
+transformers
+safetensors
+fasttext-wheel

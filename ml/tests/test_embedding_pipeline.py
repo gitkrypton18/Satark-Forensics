@@ -1,5 +1,6 @@
 from pathlib import Path
 import json
+import os
 import unittest
 from src.embedding_inference import E5Encoder
 from src.data_audit import file_digest
@@ -12,7 +13,8 @@ class EmbeddingPipelineTests(unittest.TestCase):
             with self.subTest(texts=texts,role=role),self.assertRaises(ValueError): encoder.encode(texts,role=role)
 
     def test_executed_descriptor_matches_source_weights_and_retrieval_contract(self):
-        path=Path(r'F:\HACKHATHONS\Resources\trained_models\pretrained_components\e5\descriptor.json')
+        root=Path(os.environ.get('SATARK_RESOURCE_ROOT',r'F:\HACKHATHONS\Resources'))
+        path=root/'trained_models/pretrained_components/e5/descriptor.json'
         if not path.exists(): self.skipTest('Embedding pipeline checkpoint not executed yet')
         report=json.loads(path.read_text(encoding='utf-8'))
         self.assertTrue(report['offline_reload_tested'])

@@ -1,3 +1,4 @@
+import os
 from pathlib import Path
 
 import pytest
@@ -67,7 +68,7 @@ def test_ml_unavailable_is_503(monkeypatch):
     assert client.post("/api/v1/analyze", json={"kind": "message", "text": "x"}).status_code == 503
 
 
-RESOURCES = Path(r"F:\HACKHATHONS\Resources")
+RESOURCES = Path(os.environ.get("SATARK_RESOURCE_ROOT", r"F:\HACKHATHONS\Resources"))
 
 
 @pytest.mark.skipif(not (RESOURCES / "trained_models" / "deployment_selection.json").is_file(),

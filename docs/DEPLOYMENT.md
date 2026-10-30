@@ -1,6 +1,6 @@
 # Deployment guide
 
-Living document. Update the [status table](#2-deployment-readiness-status) and the [change log](#13-change-log) whenever a deployment-relevant change lands. Backend behaviour is defined in [BACKEND.md](BACKEND.md), frontend/API contracts in [FRONTEND_INTEGRATION.md](FRONTEND_INTEGRATION.md), and the model/resource layout in [DATA_RESOURCES.md](DATA_RESOURCES.md).
+Living document. Update the [status table](#2-deployment-readiness-status) and the [change log](#14-change-log) whenever a deployment-relevant change lands. Backend behaviour is defined in [BACKEND.md](BACKEND.md), frontend/API contracts in [FRONTEND_INTEGRATION.md](FRONTEND_INTEGRATION.md), and the model/resource layout in [DATA_RESOURCES.md](DATA_RESOURCES.md).
 
 Last updated: 2026-10-31. Targets, in priority order:
 
@@ -47,10 +47,10 @@ Verified means run and checked on the developer PC (Windows host) on 2026-10-31.
 |---|---|---|
 | Backend on Windows host + local Postgres | **Verified** | 51 backend tests, 96 ML tests, live text and audio jobs. |
 | Backend in a Linux container | **Blocked (B1, B2)** | See below. |
-| Frontend production build | **Verified** | `next build` passes for the basic Analyse page. |
-| Frontend ↔ backend over CORS | **Verified** | Browser on `localhost:3000` called `localhost:8000`. |
+| Frontend production build | **Verified** | `next build` passes for the Trinetra-based Satark frontend (landing, login, overview, analyse, history, investigators, settings). |
+| Frontend ↔ backend through the Next.js `/api` proxy | **Verified** | Browser on `localhost:3000` signed in, submitted evidence and read results through same-origin `/api/v1`. No CORS involved. |
 | Authentication (backend) | **Verified** | Users, tokens, roles, throttling, job ownership; 66 backend tests plus a live run. See [section 9](#9-authentication-and-authorization). |
-| Login page and protected frontend | **Not built** | Next step. |
+| Login page and protected frontend | **Verified (dev PC)** | First-account registration, sign-in, protected pages, admin user management, ingestion and result view exercised in a real browser. |
 | TLS, reverse proxy, backups | **Planned** | Steps in [section 5](#5-hostinger-vps-primary-target). |
 | Storage on S3 | **Planned** | Needs a storage abstraction in the backend. |
 
@@ -60,10 +60,12 @@ Verified means run and checked on the developer PC (Windows host) on 2026-10-31.
 |---|---|---|---|
 | B1 | The model registry (`trained_models/deployment_selection.json`) stores **absolute Windows paths** such as `F:\HACKHATHONS\Resources\trained_models\...`. | The backend cannot load models on Linux, or at any other path. `/health/ready` returns 503. | **Planned:** add a path-remap setting in the backend, for example `ML_REGISTRY_PATH_MAP="F:\HACKHATHONS\Resources=/resources"`. The registry file stays unmodified. |
 | B2 | OCR, audio decoding and Whisper call `runtime/media_native/Library/bin/tesseract.exe` and `ffmpeg.exe` (Windows binaries). | Images, PDF-OCR and audio fail on Linux. Text, URL, email and transcript analysis do not use them. | **Planned:** make `MediaExtractor` fall back to system `tesseract` and `ffmpeg` (`apt install tesseract-ocr tesseract-ocr-hin tesseract-ocr-guj ffmpeg`). |
-| B3 | The frontend reads `NEXT_PUBLIC_API_BASE_URL` at **build** time, but `docker-compose.yml` passes it only as a runtime variable. | The built site would still call `http://localhost:8000`. | **Planned:** add a `build.args` entry and an `ARG`/`ENV` line in `frontend/Dockerfile`. |
+| B3 | ~~Build-time API URL passed only at run time.~~ **Resolved 2026-10-31.** The browser now calls same-origin `/api/v1` and Next.js proxies it to `APP_BACKEND_URL`, which is a **build argument** (`frontend/Dockerfile`, `docker-compose.yml`). | Changing the backend address needs a frontend rebuild. | Done; remember to rebuild after changing `APP_BACKEND_URL`. |
 | B4 | `docker-compose.yml` publishes the database on `${POSTGRES_PORT}` for all interfaces. | The database would be reachable from the internet. | In production bind to loopback (`127.0.0.1:5433:5432`) or remove `ports:` from `db`. |
-| B5 | ~~No authentication.~~ **Backend done 2026-10-31.** The frontend has no login page yet. | The API is protected, but there is no UI to sign in. | Build the Trinetra-style login and protected shell. Set `AUTH_SECRET` before going public; the server refuses to start in production without it. |
-| B6 | CORS accepts a single origin (`FRONTEND_ORIGIN`). | `www.` and apex domains cannot both be allowed. | Serve both frontend and API from one domain (recommended below), or extend the setting. |
+| B5 | ~~No authentication.~~ **Resolved 2026-10-31** (backend auth plus login UI). | — | Set `AUTH_SECRET` before going public; the server refuses to start in production without it. |
+| B6 | ~~CORS accepts a single origin.~~ **No longer applies** when the frontend proxies `/api` (the default). It matters only if a browser calls the backend directly. | — | Keep `FRONTEND_ORIGIN` correct for direct calls. |
+
+| B7 | The backend image installs only `backend/requirements.txt`, but the analysis code in `ml/` also needs `pandas`, `tldextract`, `pyarrow` and `requests`; the `ml/` source is only mounted, not installed. | The container would fail to import the pipeline even after B1 and B2. | **Planned:** build the backend image from the repository root so it can install `ml/requirements.txt` (and `ml/requirements-media.txt` for OCR/audio), or install both in the image. |
 
 If your Hostinger plan is a **Windows** VPS, B1 and B2 do not apply, and you can run the host-run setup exactly as on the dev PC. The rest of this guide assumes **Ubuntu 24.04 LTS**, which is the common Hostinger VPS image. Confirm the OS in the Hostinger panel.
 
@@ -123,7 +125,8 @@ Behind a reverse proxy, the rate limiter sees the proxy's address unless the pro
 
 | Variable | When read | Purpose |
 |---|---|---|
-| `NEXT_PUBLIC_API_BASE_URL` | **Build time** | Public API base URL, for example `https://app.example.com/api/v1` (same domain) or `https://api.example.com/api/v1`. Rebuild after changing it. |
+| `APP_BACKEND_URL` | **Build time** (Docker build argument) | Where the Next.js server proxies `/api/*`, for example `http://backend:8000` in compose or `http://127.0.0.1:8000` on one machine. Not exposed to the browser. Rebuild after changing it. |
+| `NEXT_PUBLIC_API_BASE_URL` | **Build time**, optional | Leave unset. When set (for example `https://api.example.com/api/v1`) the browser calls that backend directly, which brings CORS and `FRONTEND_ORIGIN` back into play. |
 
 Never put secrets in `NEXT_PUBLIC_*` variables; they are visible in the browser.
 
@@ -142,9 +145,9 @@ Browser ──HTTPS──► reverse proxy (nginx)
                                               └──────► UPLOAD_DIR, ML_RESOURCES_DIR (disk)
 ```
 
-**Recommended: one domain, one proxy.** Serving the site and the API from the same origin (`https://app.example.com` and `https://app.example.com/api/v1`) avoids cross-site cookie problems and makes B6 irrelevant. Set `FRONTEND_ORIGIN=https://app.example.com` and `NEXT_PUBLIC_API_BASE_URL=https://app.example.com/api/v1`.
+**Default (implemented): same origin through Next.js.** The browser only ever calls `/api/v1/...` on the site's own origin. The Next.js server forwards `/api/*` to `APP_BACKEND_URL` (30 MB body limit, 120 s proxy timeout). No CORS, no backend address in the bundle. With nginx in front you can send everything to the frontend on port 3000, or (slightly more efficient) route `/api/` straight to the backend as shown in section 5.6. `FRONTEND_ORIGIN` and `NEXT_PUBLIC_API_BASE_URL` can stay at their defaults.
 
-**Split domains** (for example frontend on Vercel, backend on a VPS): set `FRONTEND_ORIGIN` to the exact Vercel origin and `NEXT_PUBLIC_API_BASE_URL` to the API URL. The API allows only `GET`, `POST` and the headers `Content-Type` and `Idempotency-Key`. Authentication then uses the `Authorization: Bearer` header, not cookies.
+**Split domains** (for example frontend on Vercel, backend on a VPS): either keep the proxy and set `APP_BACKEND_URL` to the public API URL in the Vercel build environment (simplest, no CORS), or call the backend directly by setting `NEXT_PUBLIC_API_BASE_URL` and `FRONTEND_ORIGIN` to the exact Vercel origin. The API allows only `GET`, `POST` and the headers `Content-Type` and `Idempotency-Key`. Authentication then uses the `Authorization: Bearer` header, not cookies.
 
 **Request flow for the Analyse feature**
 
@@ -408,7 +411,7 @@ A text-only free demo backend (disabling Whisper and OCR) may be possible on a l
 - **Throttling:** lock an account for several minutes after repeated failed logins, and rate limit the login route by client IP.
 - **Endpoints:** `POST /auth/register` (only while `AUTH_ALLOW_SIGNUP=1`), `POST /auth/login`, `GET /auth/me`, `POST /auth/logout`, `POST /auth/change-password`. Every analysis and job route requires a valid token; job ids are scoped to the user who created them, and admins can see all.
 - **First administrator:** the first account created becomes `admin`, or is created from `ADMIN_USERNAME` and `ADMIN_PASSWORD` on first start. Disable open sign-up afterwards.
-- **Frontend:** a login page and a protected app shell. Trinetra keeps the token in `localStorage`; that is simple but exposed to XSS, so the Satark frontend must avoid rendering untrusted HTML, and a move to an HTTP-only cookie on a single domain is the stronger option for the Hostinger setup.
+- **Frontend (built):** Trinetra's login and registration pages, a protected app shell, and an admin-only Investigators page. The token is kept in `localStorage` as in Trinetra: simple, but readable by any script on the page, so the frontend must never render untrusted HTML (results are shown as plain text), and an HTTP-only cookie is the stronger option now that the browser and API share one origin.
 - **Transport:** HTTPS only. Never run login over plain HTTP.
 
 **First-start procedure:** set `AUTH_SECRET` and `AUTH_ALLOW_SIGNUP=false`. Register the first account from the login page (it becomes admin), or set `ADMIN_USERNAME`/`ADMIN_PASSWORD` for the first start and remove them afterwards. Create further accounts from the admin screen. Keep the proxy on HTTPS only.
@@ -446,20 +449,47 @@ A text-only free demo backend (disabling Whisper and OCR) may be possible on a l
 
 ---
 
-## 12. How to keep this document current
+## 12. CI/CD preparation (planned; commands verified locally)
+
+No pipeline exists yet. The repository is arranged so one can be added without crashing on machine-specific paths. These commands were run on 2026-10-31 in a **clean virtual environment with no model resources and no database**:
+
+```bash
+# Python (3.13)
+pip install -r ml/requirements.txt -r backend/requirements.txt
+(cd backend && pytest -q)     # 63 passed, 3 skipped
+(cd ml && pytest -q)          # 88 passed, 8 skipped
+
+# Frontend (Node 22)
+cd frontend
+npm ci
+npx tsc --noEmit
+npx eslint .
+APP_BACKEND_URL=http://backend:8000 npm run build
+```
+
+Notes for the pipeline:
+
+- Tests that need the local `Resources` folder or PostgreSQL **skip** instead of failing. Set `SATARK_RESOURCE_ROOT` to run the resource-backed tests where the folder exists. To run the PostgreSQL tests (job store, user store), start a `pgvector/pgvector:pg17` service and set `SFIC_TEST_DATABASE_URL`.
+- The heavy optional libraries (`torch`, `transformers`, OCR, audio) are not needed by the tests; they are listed in `ml/requirements-media.txt`.
+- Keep model files, datasets and `.env` out of the repository and out of CI. Production images take model resources from a mounted volume (section 5.3).
+- Do not run `docker compose down -v` against production.
+
+## 13. How to keep this document current
 
 When a change lands that affects deployment, update in the same commit:
 
 1. The [status table](#2-deployment-readiness-status) and the blocker list (mark an ID resolved with the date and commit).
 2. The [environment variables](#3-environment-variables) tables if a setting was added, renamed or removed.
 3. The relevant provider section if its steps changed.
-4. The [change log](#13-change-log) below.
+4. The [change log](#14-change-log) below.
 
 Only mark a step verified after running it, and say where (dev PC, Hostinger, AWS, free tier).
 
-## 13. Change log
+## 14. Change log
 
 | Date | Change | Verified where |
 |---|---|---|
 | 2026-10-31 | Document created. Backend jobs and risk fusion are implemented; Linux container, authentication and TLS are not. | Dev PC (Windows host) for the backend and frontend items marked Verified |
+| 2026-10-31 | Frontend replaced with the Trinetra-based Satark interface. Browser now calls same-origin `/api/v1` through a Next.js proxy; `APP_BACKEND_URL` is a build argument. B3, B5 and B6 resolved. | Dev PC (production build; real-browser run against live backend and PostgreSQL) |
 | 2026-10-31 | Backend authentication added (users, tokens, roles, job ownership). New `AUTH_*` and `ADMIN_*` variables. B5 narrowed to the missing login page. | Dev PC (66 backend tests; live run on real PostgreSQL) |
+| 2026-10-31 | Repository cleaned for CI: unused frontend components and packages removed, `ml/requirements.txt` added, test resource paths made configurable, lint errors fixed. Blocker B7 recorded. | Clean virtual environment (backend 63 passed/3 skipped, ml 88 passed/8 skipped); frontend type-check, lint and build clean |
