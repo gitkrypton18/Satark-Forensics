@@ -5,7 +5,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from app.core.config import settings
 from app.core.ratelimit import rate_limit
-from app.services import ml_service
+from app.services import ml_service, risk_fusion
 from app.services.file_ingestion import UploadRejected, read_limited, stored_upload
 
 router = APIRouter()
@@ -26,6 +26,7 @@ class TextAnalyzeRequest(BaseModel):
 
 
 def _finalize(result: dict) -> dict:
+    result["risk_assessment"] = risk_fusion.fuse(result)
     result["assessment_status"] = ASSESSMENT_STATUS
     result["verdict"] = "unknown_insufficient_evidence"
     result["safety_notice"] = NOTICE

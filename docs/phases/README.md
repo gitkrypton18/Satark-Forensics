@@ -13,7 +13,7 @@ Phase numbers specify dependencies, not days. Data collection runs alongside dev
 
 ## Status and updating rules
 
-Phase 00 is a source-inspected snapshot with runtime limits. Phase 01's initial audit/splits and notebook 02a's verified redevelopment version are complete within scope. Phase 02 is active: first URL baseline was quality-rejected and revised training is running; other classifiers are unfinished. Phases 03-05 remain planned. No selected finalized classifier or integrated application is claimed. Resume exact current state via [ML_PROGRESS](../ML_PROGRESS.md).
+Phase 00 is a source-inspected snapshot with runtime limits. Phase 01's initial audit/splits and notebook 02a's verified redevelopment version are complete within scope. Phase 02 is active: first URL baseline was quality-rejected and revised training is running; other classifiers are unfinished. Phase 03 is partially implemented (synchronous analysis endpoint with risk fusion, verified on the Windows host 2026-10-31; persistence, jobs, authentication and container deployment remain open). Phases 04-05 remain planned. No selected finalized classifier or integrated application is claimed. Resume exact current state via [ML_PROGRESS](../ML_PROGRESS.md).
 
 Check off a task only with evidence: run IDs, dataset/split hashes, model paths, metrics, reload results, tests, or visible application behaviour. Add a progress entry with date, completed deliverables, evidence, blockers, and exact next action to the relevant phase and update PROJECT_CONTEXT.md. A tick is not justified by a plan or downloaded file alone.
 

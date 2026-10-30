@@ -16,3 +16,14 @@ Status: planned. Saturday 2026-10-31 target; requires evaluated saved bundles fr
 ## Acceptance and handoff
 
 A real submitted message containing a URL produces a persisted job and assessment using selected bundle versions; results are retrievable after reload and failures are retryable without duplicate evidence. Test appropriate database/API/authorization paths before calling the feature complete. Do not infer live functionality from proposed API docs. Next: [Phase 04](PHASE_04_FRONTEND_MULTIMODAL.md).
+
+## Progress 2026-10-31 (partial; no Phase 03 acceptance claimed)
+
+Done with evidence (37 backend tests, 96 ML tests, real PostgreSQL readiness 200, live PNG/PDF/EML/WAV API 200 with synthetic samples):
+
+- [x] Read-only model/resource path configured via `ML_RESOURCES_DIR`; a request cannot override it (test_security). Bundle checksums are verified by the existing `CachedExecutor` at load; registry load is part of `/health/ready`.
+- [x] Message/URL/email/transcript/media analysis through `src.analyze_local` with language ID and OpenPhish snapshot status, via a synchronous `POST /api/v1/analyze` (a simplified research endpoint, not the artifact/job routes above).
+- [x] Deterministic evidence-linked reasons and limitations (`risk_fusion.py`); rules, feed matches and classifier outputs stay distinct; a missing feed match is not safety; no calibrated probability claimed.
+- [x] Environment-only database credentials, restricted CORS, rate limit, upload type/size limits.
+
+Still open: migrations/persistence, durable jobs/retries/idempotency, artifact/job/observation/assessment routes, authentication/authorization, portable registry paths for containers (the registry holds absolute `F:\` bundle paths), distributed rate limiting, preserved assessments across model versions, UI-to-persistence tests. Next action: background job processing with persisted results, then the frontend.

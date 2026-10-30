@@ -25,3 +25,7 @@ Current intent labels: Bank Account Freeze, Courier Scam, Electricity Disconnect
 ## Release evidence
 
 For every requirement, retain an actual input, produced result and source/version references, plus relevant tests. A green model reload, fictional example, generated folder, API status code or successful build is insufficient evidence for the whole product. Backend integration follows the completed reusable ML pipeline milestone; no completion claim should erase unfinished application requirements.
+
+## Backend integration status (2026-10-31)
+
+Implemented and tested on the Windows host: a synchronous `POST /api/v1/analyze` over the saved pipeline for text, URL, image, PDF, EML and audio inputs; fixed trusted model root; upload/size/rate/CORS protections; database and registry readiness; deterministic risk fusion with reasons and limitations and no "safe" level. Still required from the list above: persisted evidence and jobs, authentication, frontend intake/results, container-portable registry, incident/review workflow, and independent accuracy evidence. Integration tests used synthetic samples and demonstrate wiring only.

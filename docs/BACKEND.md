@@ -14,18 +14,45 @@ backend/
 │   ├── api/
 │   │   ├── router.py
 │   │   └── routes/
-│   │       └── health.py
+│   │       ├── analyze.py          POST /api/v1/analyze
+│   │       └── health.py           /health/live, /health/ready (DB + model registry)
 │   ├── core/
-│   │   └── config.py
+│   │   ├── config.py               environment-only settings
+│   │   ├── database.py             read-only PostgreSQL probe
+│   │   └── ratelimit.py            in-memory per-IP limiter
 │   ├── domain/
 │   │   └── contracts.py
+│   ├── services/
+│   │   ├── ml_service.py           fixed-path adapter over ml/src (src.analyze_local)
+│   │   ├── file_ingestion.py       type/magic-byte/size validation, temp storage
+│   │   └── risk_fusion.py          deterministic risk fusion and explanations
 │   └── main.py
 ├── tests/
 ├── Dockerfile
 └── requirements.txt
 ```
 
-The current code provides application startup, configuration, health endpoints, and initial domain contracts. The modules below describe the target structure as functionality is added.
+The current code provides startup, environment-only configuration, health/readiness, domain contracts, and the synchronous research analysis endpoint described in section 2a. Persistence, jobs, authentication and the remaining modules below are still target structure.
+
+## 2a. Implemented: synchronous analysis endpoint (Phase 1 + risk fusion)
+
+Verified 2026-10-31 on the Windows host (not in a container). Evidence: 37 backend tests and 96 ML tests pass; `/health/ready` returned 200 against a real pgvector container; synthetic PNG, PDF, EML and WAV uploads each returned 200 through the API. Synthetic samples prove wiring only, not accuracy.
+
+**Request.** `POST /api/v1/analyze` takes either JSON `{"kind": "message|url|email|transcript", "text": "..."}` (unknown fields, including any path or model option, are rejected with 422) or multipart with one `file` part (png, jpg, pdf, eml, wav, mp3). The extension must match the file's magic bytes; limits are 10 MB (25 MB audio) and 100,000 text characters. Uploads are written to a server-created temporary path and deleted after the call.
+
+**Trusted model path.** The pipeline resource root comes only from `ML_RESOURCES_DIR`; the registry is `trained_models/deployment_selection.json` beneath it and the `ml` source comes from `ML_SOURCE_DIR`. No request value reaches model loading, and no `.joblib` is ever loaded from an upload.
+
+**Response.** The unmodified `src.analyze_local` result (labels, uncalibrated scores, indicators, language evidence, reputation status, `review_required`, warnings, `media` for files) plus:
+
+- `assessment_status`: always `research_assessment_review_required`
+- `verdict`: always `unknown_insufficient_evidence`
+- `risk_assessment`: `risk_level`, `reasons`, `signals`, `limitations`, `basis`, `calibrated: false`
+
+**Risk fusion** (`app/services/risk_fusion.py`, `deterministic_rules_v1`). Rules only; no fitted weights. Levels are `high`, `medium`, `low`, `insufficient_evidence`; there is no safe level, and a benign label or empty feed lookup yields `insufficient_evidence`. Signals carry an evidence family (`text`, `url`, `reputation`). `high` requires a feed listing or moderate signals from two different families, e.g. text model plus URL model. Message, intent and social heads read the same text and do not corroborate each other: a legitimate OTP message that the models flag stays `medium` and gets an explicit false-positive limitation. Rules are heuristics and must be re-reviewed when models, calibration or hard-negative data change.
+
+**Protections.** Restricted CORS (`FRONTEND_ORIGIN`), per-IP rate limit (in-memory, per process), concurrency cap for inference, readiness requiring both database and model-registry load, database credentials from environment only (compose refuses to start without `POSTGRES_PASSWORD`).
+
+**Known limits.** Inference is synchronous; the first audio request took about 59 s (Whisper load), so audio needs background jobs. The registry stores absolute Windows bundle paths, so the backend container cannot load it; run on the host until a portable path design exists. No authentication, persistence, jobs or distributed rate limit yet. OCR errors (e.g. `http` read as `hittp`) pass through to classifiers.
 
 ## 3. Target module boundaries
 

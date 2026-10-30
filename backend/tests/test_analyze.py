@@ -39,6 +39,8 @@ def test_text_inputs(calls, kind):
     assert body["assessment_status"] == "research_assessment_review_required"
     assert body["verdict"] == "unknown_insufficient_evidence"
     assert body["review_required"] is False  # pipeline value preserved as-is
+    assert body["risk_assessment"]["risk_level"] == "insufficient_evidence"  # benign label != safe
+    assert body["risk_assessment"]["limitations"]
     assert body["components"]["message"]["predictions"][0]["label"] == "benign"
     assert calls == [{"kind": kind, "text": text}]
 
