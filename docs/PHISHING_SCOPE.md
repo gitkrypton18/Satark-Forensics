@@ -16,7 +16,7 @@ Prioritize bank/KYC/account-freeze impersonation, OTP/password/card-secret theft
 - SMS/WhatsApp-style smishing: word/character TF-IDF with logistic regression, classifying benign/general spam/scam. One additional lightweight twelve-way logistic classifier suggests the existing intent labels; five small logistic heads suggest social-engineering flags. No separate model per category.
 - Email: word TF-IDF with logistic regression and separate URL evidence. Current target is ham versus unwanted spam/phishing mixture; do not advertise a pure phishing diagnosis without phishing-specific validation.
 - Vishing/call transcripts: word TF-IDF with logistic regression on transcript text. Its small source corpus makes this provisional. Raw audio transcription is optional preprocessing and must stay outside the default fast classifier path.
-- Screenshot/PDF text: existing local OCR/native PDF extraction, then the same message and URL classifiers. There is no separate image/document fraud network. QR-code decoding is not implemented and must not be claimed complete.
+- Screenshot/PDF text: existing local OCR/native PDF extraction, then the same message and URL classifiers. There is no separate image/document fraud network. QR codes in images and PDFs are decoded (zxing-cpp) and never opened.
 - Supporting evidence: checksum-verified offline feed lookup, source-offset indicator extraction and optional small fastText language identification. These are distinct from fraud classifier scores.
 
 ## Speed and deployment rules
