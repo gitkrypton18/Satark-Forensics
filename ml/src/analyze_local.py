@@ -5,6 +5,7 @@ from .pipeline import CachedExecutor,analyze
 from .media_inference import MediaExtractor,analyze_file
 from .evidence_signals import enrich_result
 from .language_id import detect_languages
+from . import url_checks, email_headers
 
 
 def analyze_input(request,resource_root,executor=None,extractor=None):
@@ -19,6 +20,16 @@ def analyze_input(request,resource_root,executor=None,extractor=None):
     else:
         result=analyze(request,executor)
     result=enrich_result(request,result,root)
+    if request.get('network_checks'):
+        urls=[i['normalized'] for i in result.get('observed_indicators',[]) if i['type']=='url']
+        if request['kind']=='url': urls.insert(0,request['text'].strip())
+        result['network_checks']=url_checks.check_urls(urls,requested=True,operator_enabled=request.get('url_checks_enabled'))
+        if result['network_checks']['status']!='ok':
+            result['warnings'].append('Live URL checks were requested but not run: '+result['network_checks'].get('reason','unavailable'))
+    else: result['network_checks']={'status':'not_requested','results':[]}
+    headers=(result.get('media') or {}).get('headers')
+    if headers is not None and request.get('network_checks') and request.get('url_checks_enabled',url_checks.enabled()):
+        email_headers.apply_dkim_verification(headers,Path(request['path']).read_bytes())
     if request['kind']!='url':
         text=result['media']['text'] if 'media' in result else request['text']
         try:

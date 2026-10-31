@@ -71,4 +71,83 @@ class MediaInferenceTests(unittest.TestCase):
             with patch.object(module,'os',platform('nt')):
                 self.assertEqual(extractor._tool('tesseract'),(folder/'tesseract.exe').resolve())
 
+    # --- QR codes ---------------------------------------------------------------------------
+
+    @staticmethod
+    def _executor(calls):
+        """Records which classifiers ran and with what, and answers like the real executor."""
+        def execute(name,texts):
+            calls.append((name,list(texts)))
+            labels={'url':'phishing','message':'scam','email':'unwanted','transcript':'scam'}
+            return {'model_version':'fixture','predictions':[{'label':labels.get(name,'benign'),'scores':{labels.get(name,'benign'):0.9}} for _ in texts]}
+        return execute
+
+    def _analyse_image(self,extracted):
+        with TemporaryDirectory() as directory:
+            root=Path(directory); path=root/'sample.png'; path.write_bytes(b'fixture')
+            extractor=MediaExtractor(root); calls=[]
+            with patch.object(extractor,'extract',return_value=extracted):
+                return analyze_file(path,'image',self._executor(calls),extractor),calls
+
+    def test_with_qr_appends_payloads_to_the_text_and_records_where_the_text_came_from(self):
+        code={'kind':'url','payload':'https://a.example/x'}
+        both=MediaExtractor._with_qr({'text':'Scan to claim'},{'status':'ok','codes':[code]},None)
+        self.assertEqual(both['text'],'Scan to claim\n\n[QR] https://a.example/x'); self.assertEqual(both['text_source'],'ocr+qr')
+        only=MediaExtractor._with_qr({'text':''},{'status':'ok','codes':[code]},None)
+        self.assertEqual(only['text'],'[QR] https://a.example/x'); self.assertEqual(only['text_source'],'qr_only')
+        none=MediaExtractor._with_qr({'text':'plain text'},{'status':'ok','codes':[]},None)
+        self.assertEqual((none['text'],none['text_source']),('plain text','ocr'))
+
+    def test_a_qr_url_is_sent_to_the_url_model_and_the_destination_is_never_opened(self):
+        extracted={'text':'Scan to pay\n\n[QR] https://pay.example.test/login','qr':{'status':'ok','codes':[{'kind':'url','payload':'https://pay.example.test/login'}]},'text_source':'ocr+qr'}
+        with patch('socket.socket.connect',side_effect=AssertionError('Network forbidden')):
+            result,calls=self._analyse_image(extracted)
+        self.assertIn(('url',['https://pay.example.test/login']),calls)
+        self.assertEqual(result['components']['urls']['predictions'][0]['label'],'phishing')
+        self.assertTrue(result['review_required'])
+        self.assertTrue(any('destinations were not opened' in w for w in result['warnings']))
+
+    def test_an_unparsable_qr_url_is_kept_as_evidence_but_does_not_break_the_analysis(self):
+        extracted={'text':'[QR] http://exa mple:bad','qr':{'status':'ok','codes':[{'kind':'url','payload':'http://[bad'}]},'text_source':'qr_only'}
+        result,calls=self._analyse_image(extracted)
+        self.assertNotIn('urls',[name for name,_ in calls]); self.assertIn('media',result)
+
+    def test_failed_ocr_with_a_decodable_qr_code_still_analyses_the_code_and_says_so(self):
+        extracted={'text':'[QR] https://only.example.test/','qr':{'status':'ok','codes':[{'kind':'url','payload':'https://only.example.test/'}]},
+                   'text_source':'qr_only','ocr_error':'RuntimeError'}
+        result,_=self._analyse_image(extracted)
+        self.assertTrue(any('OCR) failed' in w for w in result['warnings'])); self.assertTrue(result['review_required'])
+
+    def test_unavailable_or_failed_qr_scanning_is_visible_and_requires_review(self):
+        for status in ('unavailable','failed'):
+            with self.subTest(status=status):
+                result,_=self._analyse_image({'text':'Some screenshot text','qr':{'status':status,'reason':'fixture','codes':[]},'text_source':'ocr'})
+                self.assertTrue(result['review_required'])
+                self.assertTrue(any(f'QR scanning was {status}' in w and 'was not examined' in w for w in result['warnings']))
+
+    def test_a_clean_scan_with_no_codes_adds_no_qr_warning(self):
+        result,_=self._analyse_image({'text':'Ordinary text','qr':{'status':'ok','codes':[]},'text_source':'ocr'})
+        self.assertFalse(any('QR' in w for w in result['warnings']))
+
+    def test_a_upi_qr_code_becomes_a_payment_indicator(self):
+        from src.evidence_signals import enrich_result
+        parsed={'payee':'refund.desk@ybl','name':'Refund Desk','amount':'1','currency':'INR','note':None,'merchant_code':None}
+        result={'media':{'text':'[QR] upi://pay?pa=refund.desk@ybl','qr':{'status':'ok','codes':[{'kind':'upi_payment','payload':'upi://pay?pa=refund.desk@ybl','parsed':parsed}]}},'warnings':[],'review_required':False}
+        with TemporaryDirectory() as directory:
+            enriched=enrich_result({'kind':'image','path':'x.png'},result,directory)
+        found=[i for i in enriched['observed_indicators'] if i['type']=='qr_upi_payment']
+        self.assertEqual([(i['value'],i['detail']['amount']) for i in found],[('refund.desk@ybl','1')])
+
+    def test_email_file_reports_header_findings_as_unverified_claims_and_requires_review(self):
+        with TemporaryDirectory() as directory:
+            root=Path(directory); path=root/'m.eml'
+            lines=['From: "Bank" <a@bank.example>','Reply-To: x@other.example','Subject: Verify',
+                   'Authentication-Results: mx.example; spf=fail smtp.mailfrom=a@bank.example','','Please verify your account.','']
+            path.write_bytes('\n'.join(lines).encode())
+            extractor=MediaExtractor(root)
+            result=analyze_file(path,'email_file',self._executor([]),extractor)
+        flags={f['code'] for f in result['media']['headers']['flags']}
+        self.assertTrue({'reply_to_differs','spf_fail_claimed'}<=flags); self.assertTrue(result['review_required'])
+        self.assertTrue(any('not verified' in w for w in result['warnings']))
+
 if __name__=='__main__': unittest.main()

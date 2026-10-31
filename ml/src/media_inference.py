@@ -11,6 +11,8 @@ from email.parser import BytesParser
 from html.parser import HTMLParser
 import numpy as np
 from .pipeline import analyze
+from . import qr_extraction, email_headers
+from .data_audit import canonical_url
 
 
 def digest_file(path):
@@ -60,9 +62,27 @@ class MediaExtractor:
         from PIL import Image
         with Image.open(path) as image:
             if image.width*image.height>25000000: raise ValueError('Image exceeds 25 megapixels')
-        return {'text':self.ocr(path,languages),'method':'local_tesseract','languages':languages,'pages':1}
+        qr=qr_extraction.scan_image(path)
+        try: text,ocr_error=self.ocr(path,languages),None
+        except (RuntimeError,FileNotFoundError) as error:
+            if not qr['codes']: raise  # nothing else was read: keep the original failure
+            text,ocr_error='',type(error).__name__
+        return self._with_qr({'text':text,'method':'local_tesseract','languages':languages,'pages':1},qr,ocr_error)
+    @staticmethod
+    def _with_qr(result,qr,ocr_error):
+        """Attach the QR scan to an extraction. Each decoded payload is also appended to the text as a
+        `[QR] ...` line, so the normal indicator extraction finds URLs and payment handles in it."""
+        result['qr']=qr
+        if ocr_error: result['ocr_error']=ocr_error
+        had_text=bool(result['text'].strip())
+        lines=['[QR] '+code['payload'] for code in qr['codes']]
+        if lines:
+            result['text']=(result['text'].rstrip()+'\n\n' if had_text else '')+'\n'.join(lines)
+        result['text_source']='ocr' if not lines else 'ocr+qr' if had_text else 'qr_only'
+        return result
     def extract_pdf(self,path,languages='eng+hin+guj'):
-        import fitz
+        try: import pymupdf as fitz  # current name; `fitz` is deprecated
+        except ImportError: import fitz
         texts=[]; methods=[]
         with fitz.open(path) as document:
             total=len(document)
@@ -77,7 +97,8 @@ class MediaExtractor:
                         text=self.ocr(image,languages)
                     methods.append('local_tesseract')
                 texts.append(text)
-        return {'text':'\n\n'.join(texts),'method':'pdf_text_or_ocr','page_methods':methods,'pages':min(total,20),'pages_total':total,'truncated_pages':total>20}
+        result={'text':'\n\n'.join(texts),'method':'pdf_text_or_ocr','page_methods':methods,'pages':min(total,20),'pages_total':total,'truncated_pages':total>20}
+        return self._with_qr(result,qr_extraction.scan_pdf(path),None)
     def extract_email(self,path):
         message=BytesParser(policy=policy.default).parsebytes(Path(path).read_bytes())
         parts=[]
@@ -91,7 +112,8 @@ class MediaExtractor:
                 parser=_HTMLText(); parser.feed(text); text=' '.join(parser.parts)
             parts.append(text)
         return {'text':'Subject: '+str(message.get('Subject',''))+'\n\n'+'\n'.join(parts),
-            'method':'local_mime_parser','attachments_executed':False,'remote_content_loaded':False}
+            'method':'local_mime_parser','attachments_executed':False,'remote_content_loaded':False,
+            'headers':email_headers.analyze_message(message)}
     def extract_audio(self,path,language=None,translate=False):
         ffmpeg=self._tool('ffmpeg')
         if ffmpeg is None: raise FileNotFoundError('Native audio decoder is unavailable')
@@ -139,8 +161,33 @@ class MediaExtractor:
 def analyze_file(path,kind,executor,extractor,**options):
     extracted=extractor.extract(path,kind,**options)
     target='transcript' if kind=='audio' else 'email' if kind=='email_file' else 'message'
-    result=analyze({'kind':target,'text':extracted['text'],'include_heads':target=='message'},executor)
+    request={'kind':target,'text':extracted['text'],'include_heads':target=='message'}
+    qr=extracted.get('qr') or {}
+    qr_urls=[]
+    for code in qr.get('codes',[]):
+        if code['kind']!='url': continue
+        try: canonical_url(code['payload']); qr_urls.append(code['payload'])
+        except (ValueError,UnicodeError): pass   # an unparsable URL is still shown as a QR payload
+    if qr_urls: request['urls']=qr_urls[:100]
+    result=analyze(request,executor)
     result['media']=extracted
+    if kind in ('image','pdf'):
+        if qr.get('status') in ('unavailable','failed'):
+            result['review_required']=True
+            result['warnings'].append(f"QR scanning was {qr['status']} ({qr.get('reason','unknown')}): a QR code in this evidence, if any, was not examined.")
+        elif qr.get('codes'):
+            result['warnings'].append('QR codes were decoded locally and their destinations were not opened. A QR code can hide a link or a payment request.')
+            result['review_required']=True
+        if extracted.get('ocr_error'):
+            result['review_required']=True
+            result['warnings'].append(f"Text extraction (OCR) failed ({extracted['ocr_error']}); only the QR code content was analysed.")
+    if kind=='email_file':
+        flags=(extracted.get('headers') or {}).get('flags',[])
+        notable=[f for f in flags if f['code'] not in ('no_dkim_signature',)]
+        if notable:
+            result['review_required']=True
+            result['warnings'].append('Email header findings (claims read from the message, not verified): '+'; '.join(f['detail'] for f in notable[:4]))
+        result['warnings'].append('SPF, DKIM and DMARC results shown are claims inside the message; this system did not verify them.')
     result['warnings'].append('Extraction/ASR introduces errors; these adapters do not establish real-world multimodal fraud accuracy.')
     if kind=='audio' or extracted.get('truncated_text') or extracted.get('truncated_pages') or extracted.get('translation_requested'):
         result['review_required']=True

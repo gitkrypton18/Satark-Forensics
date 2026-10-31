@@ -79,6 +79,11 @@ def enrich_result(request,result,root):
     if listed:
         result['review_required']=True
         result['warnings'].append('An exact URL appears in the preserved OpenPhish snapshot; its freshness is unknown. Review source evidence.')
+    for code in ((result.get('media') or {}).get('qr') or {}).get('codes',[]):
+        if code['kind']=='upi_payment' and (code.get('parsed') or {}).get('payee'):
+            indicators.append({'type':'qr_upi_payment','value':code['parsed']['payee'],'normalized':code['parsed']['payee'].casefold(),
+                'detail':code['parsed'],'producer':VERSION,
+                'meaning':'A QR code requests a UPI payment to this handle; the payee name inside a QR code is not verified.'})
     result['observed_indicators']=indicators
     result['reputation']=reputation
     result['evidence_provenance']={'producer':VERSION,'text_offsets':'Unicode code points in input text, or media.text for extracted files',
