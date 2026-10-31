@@ -78,6 +78,10 @@ export function HeroSection() {
               <Lockup priority className="h-11" />
             </Link>
           </div>
+          <div className="flex items-center gap-2 text-sm">
+            <Link href="/check" className="rounded-lg border border-primary/50 bg-primary/10 px-3 py-2 font-medium text-primary hover:bg-primary/20">Check a message · जाँचें · તપાસો</Link>
+            <Link href="/awareness" className="rounded-lg px-3 py-2 text-muted-foreground hover:text-foreground">Learn</Link>
+          </div>
         </nav>
 
         {/* Main Hero Content */}

@@ -39,6 +39,7 @@ export const AnalyzeSection = React.memo(function AnalyzeSection() {
   const [text, setText] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const [dragging, setDragging] = useState(false);
+  const [networkChecks, setNetworkChecks] = useState(false);
   const [stage, setStage] = useState<Stage>("idle");
   const [elapsed, setElapsed] = useState(0);
   const [job, setJob] = useState<Job | null>(null);
@@ -97,8 +98,8 @@ export const AnalyzeSection = React.memo(function AnalyzeSection() {
     attemptKey.current ??= crypto.randomUUID();
     try {
       const created = mode === "text"
-        ? await api.submitText(kind, text, attemptKey.current)
-        : await api.submitFile(file as File, attemptKey.current);
+        ? await api.submitText(kind, text, attemptKey.current, networkChecks)
+        : await api.submitFile(file as File, attemptKey.current, networkChecks);
       const done = await follow(created.id);
       if (!done) return;
       setJob(done);
@@ -223,6 +224,22 @@ export const AnalyzeSection = React.memo(function AnalyzeSection() {
           </Card>
         ))}
       </div>
+
+      <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-border p-3 text-sm">
+        <input
+          type="checkbox"
+          checked={networkChecks}
+          onChange={(e) => { setNetworkChecks(e.target.checked); attemptKey.current = null; }}
+          className="mt-0.5 size-4 accent-[var(--primary)]"
+        />
+        <span>
+          <span className="font-medium text-foreground">Also check where the links lead</span>
+          <span className="mt-0.5 block text-xs text-muted-foreground">
+            The server makes header-only requests to public addresses to see redirects and the TLS certificate. No page is opened or read,
+            but the link&apos;s owner may see a request from this server. Off by default; your administrator can disable it entirely.
+          </span>
+        </span>
+      </label>
 
       <div className="flex items-center justify-between gap-3">
         <p className="text-xs text-muted-foreground">Results are research assessments. Review them before acting.</p>

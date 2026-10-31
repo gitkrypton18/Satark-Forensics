@@ -53,6 +53,54 @@ export interface ModelOutput {
   predictions: Prediction[];
 }
 
+export interface QrCode {
+  kind: string;
+  payload: string;
+  page?: number;
+  parsed?: { payee?: string | null; name?: string | null; amount?: string | null; note?: string | null };
+}
+
+export interface HeaderFlag {
+  code: string;
+  detail: string;
+}
+
+export interface MailAddress {
+  display_name: string;
+  address: string;
+  domain: string;
+}
+
+export interface EmailHeaders {
+  from: MailAddress[];
+  reply_to: MailAddress[];
+  return_path: MailAddress[];
+  message_id: string;
+  date: string;
+  received_hops_total: number;
+  received: { from: string; by: string; ips: string[]; timestamp: string }[];
+  authentication_results: { authserv: string; results: { method: string; result: string }[] }[];
+  dkim_signatures: { domain: string; selector: string }[];
+  flags: HeaderFlag[];
+  verification: { status: string; note: string };
+}
+
+export interface NetworkCheck {
+  url: string;
+  status: "ok" | "blocked" | "unavailable";
+  reason?: string;
+  final_url: string | null;
+  flags: string[];
+  hops: { url: string; ip: string; status: number | null; tls: { valid: boolean; error?: string } | null }[];
+}
+
+export interface NetworkChecks {
+  status: string;
+  reason?: string;
+  results: NetworkCheck[];
+  skipped?: number;
+}
+
 export interface AnalysisResult {
   kind: string;
   assessment_status: string;
@@ -62,7 +110,12 @@ export interface AnalysisResult {
   risk_assessment: RiskAssessment;
   warnings: string[];
   observed_indicators?: Indicator[];
-  media?: { text: string; method: string; file_name?: string; file_sha256?: string; pages?: number };
+  network_checks?: NetworkChecks;
+  media?: {
+    text: string; method: string; file_name?: string; file_sha256?: string; pages?: number; text_source?: string;
+    qr?: { status: string; reason?: string; codes: QrCode[]; truncated?: boolean };
+    headers?: EmailHeaders;
+  };
   language_identification?: { predictions?: { status: string; language?: string; candidates?: { language: string; score: number }[] }[] };
   reputation?: { sources?: Record<string, { status: string; reason?: string; freshness?: string }>; results?: { url: string; status: string }[] };
   components?: Record<string, unknown>;
@@ -100,6 +153,97 @@ export interface JobSummary {
   finished_at: string | null;
   kind: string | null;
   risk_level: RiskLevel | null;
+}
+
+export type DecisionValue = "confirmed_fraud" | "suspicious" | "not_fraud" | "needs_more_information";
+
+export interface Decision {
+  id: string;
+  actor: string;
+  decision: DecisionValue;
+  note: string;
+  created_at: string;
+}
+
+export interface RelatedJob {
+  id: string;
+  status: JobStatus;
+  owner: string | null;
+  created_at: string;
+  kind: string | null;
+  risk_level: RiskLevel | null;
+  decision: DecisionValue | null;
+  shared: { type: string; value: string }[];
+}
+
+export interface Related {
+  related: RelatedJob[];
+  cases: { id: string; title: string; status: string }[];
+  meaning: string;
+}
+
+export interface CaseSummary {
+  id: string;
+  owner: string;
+  title: string;
+  status: "open" | "closed";
+  created_at: string;
+  updated_at: string;
+  job_count: number;
+}
+
+export interface CaseDetail extends Omit<CaseSummary, "job_count"> {
+  jobs: { id: string; status: JobStatus; owner: string | null; created_at: string; kind: string | null; risk_level: RiskLevel | null; decision: DecisionValue | null }[];
+}
+
+export interface PublicCheck {
+  level: RiskLevel;
+  reasons: string[];
+  scam_type: string | null;
+  kind: string | null;
+  indicators: { type: string; value: string }[];
+  qr_codes: { kind: string; payload: string }[];
+  header_flags: string[];
+  limitations: string[];
+  review_required: boolean;
+  stored: false;
+}
+
+export type ReportStatus = "new" | "reviewing" | "forwarded" | "closed";
+
+export interface ReportInput {
+  consent: true;
+  kind: string | null;
+  risk_level: string | null;
+  scam_type: string | null;
+  incident_when: string;
+  channel: string;
+  amount_lost: string;
+  details: string;
+  indicators: string[];
+  contact: string;
+}
+
+export interface CitizenReport extends Omit<ReportInput, "consent"> {
+  id: number;
+  reference: string;
+  created_at: string;
+  status: ReportStatus;
+  admin_note: string;
+  updated_at: string;
+}
+
+export interface PublicUsage {
+  reports_by_status?: Partial<Record<ReportStatus, number>>;
+  days: number;
+  checks: number;
+  reports_opened: number;
+  reports_copied: number;
+  by_level: Partial<Record<RiskLevel, number>>;
+  by_kind: Record<string, number>;
+  top_scam_types: { type: string; count: number }[];
+  daily_checks: { day: string; count: number }[];
+  note: string;
 }
 
 export interface ManagedUser extends AuthUser {
@@ -195,17 +339,51 @@ export const api = {
       `/auth/users/${encodeURIComponent(username)}/${disabled ? "disable" : "enable"}`, { method: "POST" }),
 
   // --- analysis (always a background job; the idempotency key makes a retried click safe)
-  submitText: (kind: TextKind, text: string, idempotencyKey: string) =>
+  // networkChecks opts in to header-only link checks (redirects, certificate); the server may still have them off.
+  submitText: (kind: TextKind, text: string, idempotencyKey: string, networkChecks = false) =>
     request<{ id: string; status: JobStatus }>("/jobs", {
-      method: "POST", json: { kind, text }, headers: { "Idempotency-Key": idempotencyKey } }),
-  submitFile: (file: File, idempotencyKey: string) => {
+      method: "POST", json: { kind, text, ...(networkChecks ? { network_checks: true } : {}) },
+      headers: { "Idempotency-Key": idempotencyKey } }),
+  submitFile: (file: File, idempotencyKey: string, networkChecks = false) => {
     const form = new FormData();
     form.append("file", file);
+    if (networkChecks) form.append("network_checks", "true");
     return request<{ id: string; status: JobStatus }>("/jobs", {
       method: "POST", body: form, headers: { "Idempotency-Key": idempotencyKey } });
   },
   job: (id: string, signal?: AbortSignal) => request<Job>(`/jobs/${id}`, { signal }),
   jobs: (limit = 50) => request<JobSummary[]>(`/jobs?limit=${limit}`),
+  deleteJob: (id: string) => request<void>(`/jobs/${id}`, { method: "DELETE" }),
+
+  // --- analyst workflow: decisions, related evidence, cases
+  decisions: (jobId: string) => request<Decision[]>(`/jobs/${jobId}/decisions`),
+  addDecision: (jobId: string, decision: DecisionValue, note: string) =>
+    request<Decision>(`/jobs/${jobId}/decisions`, { method: "POST", json: { decision, note } }),
+  related: (jobId: string) => request<Related>(`/jobs/${jobId}/related`),
+  cases: () => request<CaseSummary[]>("/cases"),
+  createCase: (title: string) => request<CaseSummary>("/cases", { method: "POST", json: { title } }),
+  getCase: (id: string) => request<CaseDetail>(`/cases/${id}`),
+  updateCase: (id: string, change: { title?: string; status?: "open" | "closed" }) =>
+    request<CaseDetail>(`/cases/${id}`, { method: "PATCH", json: change }),
+  deleteCase: (id: string) => request<void>(`/cases/${id}`, { method: "DELETE" }),
+  addToCase: (caseId: string, jobId: string) =>
+    request<CaseDetail>(`/cases/${caseId}/jobs`, { method: "POST", json: { job_id: jobId } }),
+  removeFromCase: (caseId: string, jobId: string) => request<void>(`/cases/${caseId}/jobs/${jobId}`, { method: "DELETE" }),
+
+  // --- public Check page (no sign-in, nothing stored)
+  publicCheck: (kind: TextKind, text: string) => request<PublicCheck>("/public/check", { method: "POST", json: { kind, text } }),
+  publicCheckFile: (file: File) => {
+    const form = new FormData();
+    form.append("file", file);
+    return request<PublicCheck>("/public/check", { method: "POST", body: form });
+  },
+  publicEvent: (event: "report_opened" | "report_copied", check: Pick<PublicCheck, "kind" | "level" | "scam_type">) =>
+    request<void>("/public/event", { method: "POST", json: { event, kind: check.kind, risk_level: check.level, scam_type: check.scam_type } }).catch(() => undefined),
+  sendReport: (report: ReportInput) => request<{ reference: string; notice: string }>("/public/report", { method: "POST", json: report }),
+  reports: (status?: string) => request<CitizenReport[]>(`/reports${status ? `?status=${status}` : ""}`),
+  updateReport: (id: number, change: { status?: ReportStatus; admin_note?: string }) =>
+    request<{ id: number; status: ReportStatus | null }>(`/reports/${id}`, { method: "PATCH", json: change }),
+  publicUsage: (days = 30) => request<PublicUsage>(`/stats/public-usage?days=${days}`),
 
   // --- administrator: audit trail
   audit: (limit = 100, actor?: string, action?: string) => {

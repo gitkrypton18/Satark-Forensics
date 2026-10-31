@@ -15,6 +15,8 @@ import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
 import { CopyButton } from "@/components/ui/copy-button";
 import { cn, formatTime } from "@/lib/utils";
+import { HeadersPanel, NetworkPanel, QrPanel } from "@/components/dashboard/evidence-panels";
+import { AnalystPanel } from "@/components/dashboard/analyst-panel";
 import type { AnalysisResult, Job, ModelOutput, RiskLevel, Signal } from "@/lib/api";
 
 export const RISK_STYLE: Record<RiskLevel, { label: string; text: string; ring: string; bg: string; icon: React.ElementType }> = {
@@ -211,6 +213,10 @@ export function ResultDossier({ job }: { job: Job }) {
 
       {job.evidence && <EvidencePreview evidence={job.evidence} />}
 
+      {result.media?.qr && <QrPanel qr={result.media.qr} />}
+      {result.media?.headers && <HeadersPanel headers={result.media.headers} />}
+      {result.network_checks && <NetworkPanel checks={result.network_checks} />}
+
       {/* Extracted text for uploaded files */}
       {result.media && (
         <Card>
@@ -283,6 +289,8 @@ export function ResultDossier({ job }: { job: Job }) {
           </CardContent>
         </Card>
       </div>
+
+      <AnalystPanel jobId={job.id} hasEvidenceFile={!!job.evidence} />
 
       {result.warnings.length > 0 && (
         <details className="rounded-xl border border-border bg-card px-5 py-3 text-sm">

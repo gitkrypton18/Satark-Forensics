@@ -7,6 +7,7 @@ import { FlipKpiCard } from "@/components/ui/flip-card";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { Button } from "@/components/ui/button";
+import { PublicUsageCard } from "@/components/dashboard/public-usage";
 import { RiskBadge, RISK_STYLE } from "@/components/dashboard/result-dossier";
 import { useAuth } from "@/lib/auth";
 import { api, type JobSummary, type RiskLevel } from "@/lib/api";
@@ -171,6 +172,8 @@ export const OverviewSection = React.memo(function OverviewSection() {
           {!failed && jobs && jobs.length === 0 && <p className="text-sm text-muted-foreground">No submissions yet.</p>}
         </CardContent>
       </Card>
+
+      {user?.role === "admin" && <PublicUsageCard />}
     </div>
   );
 });
