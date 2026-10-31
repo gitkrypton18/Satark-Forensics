@@ -9,6 +9,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
 import { CopyButton } from "@/components/ui/copy-button";
 import { ACCEPTED_FILES, api, type PublicCheck, type RiskLevel, type TextKind } from "@/lib/api";
+import { HelpBot } from "@/components/citizen/help-bot";
 import { cardAction, cardForLabel, cardName, cardSigns, ui, uiList, type Lang, type UiKey } from "@/lib/citizen-content";
 import { cn } from "@/lib/utils";
 
@@ -91,6 +92,8 @@ export function CheckView({ lang }: { lang: Lang }) {
       </Card>
 
       {result && <Verdict result={result} lang={lang} />}
+
+      <HelpBot lang={lang} />
     </>
   );
 }

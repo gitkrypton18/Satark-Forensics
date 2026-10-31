@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation"
 import { useAuth } from "@/lib/auth"
 import { Sidebar } from "@/components/dashboard/sidebar"
 import { Header, type Section } from "@/components/dashboard/header"
+import { CopilotWidget } from "@/components/dashboard/copilot-widget"
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   const { ready, user } = useAuth()
@@ -65,6 +66,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         <main id="main-content" tabIndex={-1} className="flex-1 p-4 sm:p-6 overflow-auto relative outline-none">
           {children}
         </main>
+        <CopilotWidget />
       </div>
     </div>
   )

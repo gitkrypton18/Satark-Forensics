@@ -209,6 +209,66 @@ export interface PublicCheck {
   stored: false;
 }
 
+export interface GraphNode {
+  id: string;
+  kind: "job" | "case" | "report" | "url" | "email" | "phone" | "upi" | "file" | string;
+  label: string;
+  degree: number;
+  risk?: RiskLevel;
+  decision?: DecisionValue | null;
+  scam_type?: string | null;
+  status?: string;
+  jobs?: number;
+  hop?: number;
+  role?: string;
+  suspicion?: string;
+}
+export interface GraphEdge { source: string; target: string; weight: number }
+export interface GraphData { nodes: GraphNode[]; edges: GraphEdge[]; truncated?: boolean }
+export interface CampaignCandidate {
+  id: string;
+  status: "proposed";
+  size: number;
+  items: string[];
+  shared_indicators: GraphNode[];
+  risk_levels: Record<string, number>;
+  decisions: Record<string, number>;
+  scam_types: Record<string, number>;
+  reasons: string[];
+  needs: string;
+}
+export interface GraphOverview {
+  summary: { nodes: number; edges: number; by_kind: Record<string, number>; indicators_reused: number };
+  hubs: (GraphNode & { analyses: number })[];
+  campaigns: CampaignCandidate[];
+  graph: GraphData;
+  scope: "mine" | "all";
+  meaning: string;
+}
+export interface GraphTree extends GraphData {
+  found: boolean;
+  root: string;
+  depth?: number;
+  narrative: string | null;
+  annotated: boolean;
+  llm?: { provider: string; model: string };
+}
+export interface CopilotAnswer {
+  question: string;
+  language: "en" | "hi" | "gu";
+  intent: string;
+  answer: string;
+  records: Record<string, unknown>[];
+  citations: { type: string; id: string; label?: string }[];
+  unknown: string[];
+  tree_entity: string | null;
+  mode: "rules" | "llm";
+  llm?: { provider: string; model: string; error: string; latency_ms: number };
+  suggestions: string[];
+}
+export interface BulkResult { case_id: string; title: string; accepted: number; skipped: { row: number; reason: string }[]; skipped_count: number; job_ids: string[] }
+export interface HelpAnswer { matched: boolean; score: number; answer: string; matched_question?: string; source: string | null }
+
 export type ReportStatus = "new" | "reviewing" | "forwarded" | "closed";
 
 export interface ReportInput {
@@ -383,6 +443,21 @@ export const api = {
   reports: (status?: string) => request<CitizenReport[]>(`/reports${status ? `?status=${status}` : ""}`),
   updateReport: (id: number, change: { status?: ReportStatus; admin_note?: string }) =>
     request<{ id: number; status: ReportStatus | null }>(`/reports/${id}`, { method: "PATCH", json: change }),
+  publicHelp: (question: string, language: "en" | "hi" | "gu") => request<HelpAnswer>("/public/help", { method: "POST", json: { question, language } }),
+  publicHelpSuggestions: (language: "en" | "hi" | "gu") => request<string[]>(`/public/help/suggestions?language=${language}`),
+  graphOverview: (scope: "mine" | "all" = "mine") => request<GraphOverview>(`/graph/overview?scope=${scope}`),
+  graphEgo: (entity: string, depth = 2, scope: "mine" | "all" = "mine") =>
+    request<GraphData & { found: boolean; root: string }>(`/graph/ego?entity=${encodeURIComponent(entity)}&depth=${depth}&scope=${scope}`),
+  graphTree: (entity: string, depth = 2) => request<GraphTree>("/graph/tree", { method: "POST", json: { entity, depth } }),
+  copilotQuery: (question: string, language: "en" | "hi" | "gu" = "en") => request<CopilotAnswer>("/copilot/query", { method: "POST", json: { question, language } }),
+  copilotStatus: () => request<{ llm_enabled: boolean; providers: string[]; usage: Record<string, unknown>; note: string }>("/copilot/status"),
+  copilotForget: () => request<void>("/copilot/memory", { method: "DELETE" }),
+  bulkIngest: (file: File, title?: string) => {
+    const form = new FormData();
+    form.append("file", file);
+    if (title) form.append("title", title);
+    return request<BulkResult>("/ingest/bulk", { method: "POST", body: form });
+  },
   publicUsage: (days = 30) => request<PublicUsage>(`/stats/public-usage?days=${days}`),
 
   // --- administrator: audit trail

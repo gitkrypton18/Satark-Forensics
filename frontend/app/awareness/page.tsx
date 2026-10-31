@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { CitizenShell } from "@/components/citizen/shell";
+import { HelpBot } from "@/components/citizen/help-bot";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { SCAM_CARDS, cardAction, cardName, cardSigns, passwordReview, ui, uiList, type Lang } from "@/lib/citizen-content";
 import { cn } from "@/lib/utils";
@@ -63,6 +64,8 @@ export default function AwarenessPage() {
           </div>
 
           <PasswordCheck lang={lang} />
+
+          <HelpBot lang={lang} />
 
           <p className="text-center text-sm"><Link href="/check" className="text-primary hover:underline">{ui("check2", lang)} →</Link></p>
         </>

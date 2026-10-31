@@ -56,6 +56,8 @@ export default function CaseDetailPage() {
               <p className="mt-1 font-mono text-xs text-muted-foreground">Opened {formatTime(detail.created_at)} · {detail.owner}</p>
             </div>
             <div className="flex items-center gap-2">
+              <Button asChild size="sm" variant="outline"><a href={`/api/v1/cases/${id}/report.pdf`}>Summary report (PDF)</a></Button>
+              <Button asChild size="sm" variant="outline"><Link href="/graph">Link graph</Link></Button>
               <Badge variant="outline" className={detail.status === "open" ? "border-primary/40 text-primary" : "text-muted-foreground"}>{detail.status}</Badge>
               <Button size="sm" variant="outline"
                 onClick={() => act(() => api.updateCase(id, { status: detail.status === "open" ? "closed" : "open" }), detail.status === "open" ? "Case closed." : "Case reopened.")}>
