@@ -65,6 +65,18 @@ These came from the earlier investigator-tool design (inherited from Trinetra). 
 
 Verification: backend 148 passed and 1 skipped (PostgreSQL tests against a disposable database); frontend type-check and lint clean; the stack was rebuilt and the new endpoints and pages were exercised live; test rows were removed afterwards.
 
+### Second round (2026-11-01)
+
+| Item | What was built |
+|---|---|
+| Accuracy | Message model v2b and language rules (English, Hindi, Gujarati), documented in [ML_MESSAGE_V2.md](ML_MESSAGE_V2.md). Real scam reports are now alerted on 85% of the time instead of 33%; legitimate-message alert rates did not rise. Two of eight declared gates failed and the model was deployed on a product-level comparison, which is recorded as a protocol deviation. |
+| Calls | A "Phone call: type what the caller said" input on the Check page; rules for digital-arrest, remote-access and secrecy patterns work in all three languages; the call model is ignored outside English. Live call interception remains impossible in a web app. |
+| Stakeholders | Reports can state the reporter type (citizen, student, government employee, organisation, other); the office sees counts by type. |
+| Reach | Installable on a phone, and on Android a suspicious SMS or WhatsApp message can be shared to Satark, opening the Check page pre-filled (nothing is sent until the person presses check). |
+| Privacy | A `/privacy` page and `REPORT_RETENTION_DAYS` to delete old citizen reports (off until the office agrees a period). |
+| Staff menu | Cases and My Checks removed from the sidebar (pages and APIs remain; the graph and copilot still use them). |
+| Bug fix | Language identification returned HTTP 500 on text with no recognisable characters. |
+
 ## 4. Decisions and inputs needed from the owner
 
 1. **Casework features** (Cases, decisions, related evidence, case PDF, "My Checks" history): keep visible, or hide from the sidebar? They stay in the code either way because the graph and copilot read them.

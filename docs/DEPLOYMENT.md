@@ -104,6 +104,7 @@ Set these in `.env` next to `docker-compose.yml` (copy `.env.example`). `.env` i
 | `URL_CHECKS_ENABLED` | no | false | `true` lets users opt in, per job, to live header-only URL checks (redirect chain and TLS certificate). The server then makes outbound requests to addresses found in evidence: it only contacts public addresses on ports 80/443, but decide this deliberately. |
 | `UPLOAD_RETENTION_DAYS` | no | 0 | `0` keeps everything. `N` deletes finished jobs and their evidence files older than N days (checked at start and every 6 hours). |
 | `AUDIT_RETENTION_DAYS` | no | 0 | Same for the audit log. |
+| `REPORT_RETENTION_DAYS` | no | 0 | Deletes citizen reports (including contact details) older than this many days. Set it once the district office has agreed a retention period, and state it on the privacy page. |
 | `APP_BACKEND_URL` | no | `http://backend:8000` | Frontend **build** argument: where the Next.js server proxies `/api/*`. Rebuild the frontend after changing it. |
 | `MAX_CONCURRENT_ANALYSES`, `JOB_MAX_WORKERS` | no | 2, 2 | Concurrent model runs and background workers. Raise after measuring. |
 | `APP_ENV` | no | `production` in compose | `development` only on a developer machine. |

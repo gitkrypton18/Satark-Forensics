@@ -58,6 +58,10 @@ Saved models, no training or tuning. Log: `Resources/experiments/external_eval_i
 - **Change made because of this:** `risk_fusion.py` now ignores the transcript model's "scam" label when the detected language is not English and says so in the limitations (two new tests; 19 fusion tests pass). The model files are unchanged.
 - The INDICA set is translated/templated and its licence is unverified; the vishing set is LLM-written. Neither says anything about real calls.
 
+## Correction, 2026-11-01: label-level versus product-level numbers
+
+The "flagged" and "recall" figures in the sections above count a message as caught when the model labels it *scam or spam*. The citizen-facing result is *medium* or *high* only when the model says *scam* (or a rule or another independent signal fires); a *spam* label gives *low*. At that product level the earlier numbers overstate what a user sees: for example, v1 alerted on only **33%** of real IMC25 reports (not 56% or 82%), and on **16%** of legitimate synthetic payment messages (not 55%). Use [ML_MESSAGE_V2.md](ML_MESSAGE_V2.md) for the product-level table, which also covers the v2b model and the language rules now deployed.
+
 ## What would change these numbers
 
 Real, anonymised legitimate Indian transactional messages (to measure and then reduce the message false positives), a larger and more realistic benign URL set, and any Gujarati labelled text. Without them no improvement can be claimed honestly.

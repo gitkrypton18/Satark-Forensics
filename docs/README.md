@@ -25,6 +25,8 @@ Existing product and engineering references:
 - [DATABASE_SCHEMA.md](DATABASE_SCHEMA.md): proposed schema and model provenance.
 - [FRONTEND_INTEGRATION.md](FRONTEND_INTEGRATION.md): job progress, results, and evidence presentation.
 - [COPILOT_AND_GRAPH.md](COPILOT_AND_GRAPH.md): link graph, investigative copilot, optional Gemini/Groq layer, dataset ingest, help bot; endpoints and key setup.
+- [ML_MESSAGE_V2.md](ML_MESSAGE_V2.md): the retrained message model, the Gujarati/Hindi/English rules, the protocol that was not fully followed, and product-level results.
+- [PS_ALIGNMENT_AUDIT.md](PS_ALIGNMENT_AUDIT.md): how the project maps to PS000102, what was built beyond it, and what is still needed.
 - [EXTERNAL_EVALUATION.md](EXTERNAL_EVALUATION.md): measured results of the saved models on newly downloaded public datasets, with caveats.
 - [DATA_REQUIRED_FROM_OWNER.md](DATA_REQUIRED_FROM_OWNER.md): the real data still needed from the owner.
 - [BRAND.md](BRAND.md): logo assets, brand colours, usage rules and how the vector files are rebuilt from the supplied logo pack.

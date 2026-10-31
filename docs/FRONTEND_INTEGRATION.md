@@ -179,6 +179,8 @@ Added 2026-10-31 (details in [COPILOT_AND_GRAPH.md](COPILOT_AND_GRAPH.md)):
 | `/reports` (admin) | Citizen reports with status, notes, a 12-week trends card and CSV export. |
 | Copilot widget | Floating chat in the signed-in layout (`copilot-widget.tsx`); English/Hindi/Gujarati; cites records. |
 | `/` | Citizen-first landing: Check, Learn, Report (no intro animation, no login). |
+| `/privacy` | Plain-language notice of what is stored (trilingual draft; the office must confirm the retention period). |
+| PWA | `app/manifest.ts` plus `public/sw.js`: Satark can be installed on a phone, and on Android sharing a suspicious SMS or WhatsApp message to "Satark" opens `/check` with the text filled in (nothing is sent until the person presses check). |
 | `/check`, `/awareness`, `/report` | Public no-login pages: check, learn (cards, quiz, staff checklist at `/awareness/staff`), report an incident and track it by reference. Office alerts show at the top of each. |
 | Case page | Case summary PDF download and a link to the case graph. |
 
