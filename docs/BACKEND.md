@@ -15,6 +15,7 @@ backend/
 │   │   ├── router.py
 │   │   └── routes/
 │   │       ├── analyze.py          POST /api/v1/analyze (synchronous)
+│   │       ├── audit.py            GET /audit (administrators)
 │   │       ├── auth.py             /auth/register, login, me, logout, change-password, users
 │   │       ├── jobs.py             /jobs (create, list, status) — background analysis
 │   │       └── health.py           /health/live, /health/ready (DB + model registry)
@@ -31,6 +32,8 @@ backend/
 │   │   ├── analysis_service.py     single finalization path (model run + fusion + status)
 │   │   ├── auth_service.py         password hashing, signed tokens, throttling, roles
 │   │   ├── auth_store.py           users table (PostgreSQL)
+│   │   ├── audit_store.py          append-only audit log
+│   │   ├── retention.py            optional purge of old jobs, evidence and audit entries
 │   │   ├── job_store.py            PostgreSQL job state, idempotency, crash recovery
 │   │   ├── job_runner.py           bounded worker pool, retry of transient failures
 │   │   └── risk_fusion.py          deterministic risk fusion and explanations
@@ -60,7 +63,7 @@ Verified 2026-10-31 on the Windows host (not in a container). Evidence: 37 backe
 
 **Protections.** Restricted CORS (`FRONTEND_ORIGIN`), per-IP rate limit (in-memory, per process), concurrency cap for inference, readiness requiring both database and model-registry load, database credentials from environment only (compose refuses to start without `POSTGRES_PASSWORD`).
 
-**Known limits.** `/analyze` is synchronous, so use `/jobs` for audio and large files. The registry stores absolute Windows bundle paths, so the backend container cannot load it; run on the host until a portable path design exists. No authentication, artifact/entity/incident persistence or distributed rate limit yet. OCR errors (e.g. `http` read as `hittp`) pass through to classifiers.
+**Known limits.** `/analyze` is synchronous, so use `/jobs` for audio and large files. Authentication, the audit log, evidence storage and the container image are described in sections 2c and 2d. Not built: artifact/observation/entity/incident tables and routes, a migration tool, S3 evidence storage, and a shared (multi-process) lockout and job lease. OCR errors (for example `http` read as `hittp`) pass through to the classifiers.
 
 ## 2b. Implemented: background jobs and persisted results
 
@@ -86,7 +89,18 @@ Verified 2026-10-31: 66 backend tests (including real-PostgreSQL tests for the u
 - **Endpoints.** `POST /auth/register`, `POST /auth/login`, `GET /auth/me`, `POST /auth/logout` (stateless; the client drops its token), `POST /auth/change-password` (returns a fresh token), and admin-only `GET /auth/users`, `POST /auth/users`, `POST /auth/users/{username}/disable|enable` (an admin cannot disable themself).
 - **Protected routes.** `/analyze`, `/jobs` (create, list, status) require a valid token. A job belongs to its creator: other analysts get 404, administrators can see every job, and `GET /jobs` lists the caller's recent jobs (all jobs for admins). Idempotency keys are scoped per user.
 
-Known limits: lockout state is not shared across processes; tokens are bearer tokens, so the frontend must keep them safe from XSS; there is no refresh token, password-reset email, or multi-factor step; the audit log is not built.
+Known limits: lockout state is not shared across processes (the image runs one worker); there is no refresh token, password-reset email or multi-factor step. Sessions are HTTP-only cookies (section 2d), not tokens held by JavaScript.
+
+## 2d. Sessions, audit, evidence, retention and containers
+
+Verified 2026-10-31: 88 backend tests pass with PostgreSQL and the real resources (82 passed and 6 skipped in a fresh environment without them); the Linux container ran every input type against the real models.
+
+- **Cookie sessions and CSRF.** Login, registration and password change set `satark_session`: HTTP-only, `SameSite=Strict`, `Secure` when `COOKIE_SECURE=true`, `Max-Age` equal to the session length. JavaScript never sees the token. A bearer header still works for API clients and wins over the cookie. A cookie-authenticated request that changes state must carry `X-Satark-CSRF: 1`; bearer requests are exempt. `POST /auth/logout` always succeeds and clears the cookie. The token body is still returned for non-browser clients.
+- **Audit log.** `audit_log` is append-only: sign-in, failed sign-in (attempted username only), registration, logout, password change, user create/disable/enable, job submission, synchronous analysis and evidence views, each with actor, time, detail and client address. Writing an entry can never fail a request (errors are logged). `GET /api/v1/audit?limit=&actor=&action=` is administrator-only.
+- **Evidence.** `GET /api/v1/jobs/{id}/evidence` returns the original upload to its owner or an administrator (everyone else gets 404). The path must resolve inside `UPLOAD_DIR`; the content type comes from the validated extension (images and audio inline, PDF and EML as downloads); responses carry `nosniff`, a sandboxing CSP and `no-store`. Job details include an `evidence` descriptor but never the server path.
+- **Retention.** `UPLOAD_RETENTION_DAYS` (and `AUDIT_RETENTION_DAYS`) default to 0 (keep everything). When set, finished jobs and their evidence files older than N days are purged at startup and every 6 hours; a file shared with another job is kept, paths outside the evidence directory are never touched, and abandoned partial uploads are removed.
+- **Portability.** The model registry records absolute Windows paths; `locate_bundle()` resolves each bundle relative to the registry's own folder, so the unchanged registry loads under `/resources`. Bundled Windows programs (`tesseract.exe`, `ffmpeg.exe`, the isolated Python) are used only on Windows; elsewhere the system `tesseract` and `ffmpeg` and an in-process fastText are used.
+- **Images.** `backend/Dockerfile` is a multi-stage build from the repository root (non-root user, health check, one worker, `--proxy-headers`); `WITH_MEDIA=false` omits OCR, audio and language ID. The `ml/src` files that the models pin by SHA-256 are copied unchanged. See [DEPLOYMENT.md](DEPLOYMENT.md).
 
 ## 3. Target module boundaries
 

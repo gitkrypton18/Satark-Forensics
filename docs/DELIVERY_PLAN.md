@@ -1,5 +1,7 @@
 # Tonight and Friday-Sunday delivery plan
 
+> **Status note (2026-10-31)**: this plan and its dates are historical. The classifiers, backend, authentication, jobs, frontend, Docker images and branding it schedules now exist; remaining work is listed in the [README](../README.md) limitations and in [BACKEND.md](BACKEND.md) section 2 and [DEPLOYMENT.md](DEPLOYMENT.md) describe what is implemented and verified today.
+
 Current execution checkpoint (2026-10-31): four primary classifiers plus six message heads have completed training/evaluation/export and ten fresh-process checks; actual local image/PDF/MIME/audio inference, E5 retrieval embeddings, candidate indicators and exact OpenPhish snapshot lookup have run. Research quality limits and observed false predictions remain. Cleanup/runtime packaging are tracked separately. The full phishing platform remains the goal; backend/UI, durable jobs, persisted explainable results, investigations and broad independent media/Gujarati validation are not completed by these notebooks. Read PROJECT_CONTEXT.md, ML_PROGRESS.md and PRODUCT_COMPLETION.md before historical planning text below.
 
 

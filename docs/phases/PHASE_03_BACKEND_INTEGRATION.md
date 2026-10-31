@@ -1,17 +1,17 @@
 # Phase 03: inference backend and persistence
 
-Status: planned. Saturday 2026-10-31 target; requires evaluated saved bundles from Phase 02. Detailed contracts: [BACKEND](../BACKEND.md), [DATABASE_SCHEMA](../DATABASE_SCHEMA.md), [ARCHITECTURE](../ARCHITECTURE.md).
+Status: largely implemented and verified (2026-10-31): jobs, persistence, authentication, audit and evidence storage run on the host and in Docker; separate artifact/observation/entity routes and a migration tool are not built. Requires evaluated saved bundles from Phase 02. Detailed contracts: [BACKEND](../BACKEND.md), [DATABASE_SCHEMA](../DATABASE_SCHEMA.md), [ARCHITECTURE](../ARCHITECTURE.md).
 
 ## Deliverables
 
-- [ ] Implement migrations for the chosen evidence/job/observation/entity/assessment/model-version/audit scope; current init.sql has only pgvector initialization.
-- [ ] Configure read-only model/resource paths or mounts; Windows host paths must map to actual container paths. Verify trusted bundle checksums and runtime compatibility at worker startup.
-- [ ] Use shared training/inference features and task adapters; record model/preprocessing/threshold versions and label definitions.
-- [ ] Implement durable jobs, bounded retries, idempotency, safe failures and per-component availability. Queue technology remains an implementation choice.
-- [ ] Implement proposed artifact submission, explicit reanalysis-job creation, job status, observation and risk-result retrieval routes under /api/v1. Initial ingestion/job creation must not duplicate explicit reanalysis jobs.
-- [ ] Run message/URL analysis plus language ID, dated reputation lookups, evidence-linked reasons, persistence and retrievable versions.
-- [ ] Keep rules, feed matches, classifier probabilities, risk severity and uncertainty distinct. Missing feed matches are not safety evidence; arbitrary risk weights are not calibrated probabilities.
-- [ ] Preserve prior assessments when models change and keep analyzer failures visible without losing evidence. Training never runs inside submission requests.
+- [ ] Migrations for the chosen scope. **Partial:** `analysis_jobs`, `users` and `audit_log` exist (created by `data/init.sql` and idempotently at startup); there is no migration tool, and no observation, entity, assessment or model-version tables.
+- [x] Read-only model/resource paths. The registry's recorded paths (a Windows drive) are resolved relative to the registry's own folder, so the same registry works under `/resources` in the container; bundle checksums are verified when it loads and `/health/ready` reports the result.
+- [x] Shared training/inference features and task adapters; model version and thresholds are recorded in each stored result.
+- [x] Durable jobs, bounded retries of transient failures, idempotency keys, safe failures, restart recovery.
+- [ ] The proposed artifact submission, reanalysis, observation and risk-result routes. **Replaced** by `POST/GET /api/v1/jobs`, which carry the same evidence-to-assessment flow; separate artifacts and observations remain future work.
+- [x] Message/URL/email/transcript and file analysis with language ID, dated reputation status, evidence-linked reasons, persistence and retrievable results.
+- [x] Rules, feed matches, classifier outputs, risk level and uncertainty stay distinct. A missing feed match is not safety evidence; scores are labelled uncalibrated.
+- [x] Prior assessments are never overwritten (each submission is its own job) and analyzer failures stay visible with the evidence kept. Training never runs inside a request.
 
 ## Acceptance and handoff
 

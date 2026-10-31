@@ -1,17 +1,17 @@
 # Phase 04: visible workflow and multimodal adapters
 
-Status: planned. Saturday/Sunday 2026-10-31 to 2026-11-01 targets. References: [FRONTEND_INTEGRATION](../FRONTEND_INTEGRATION.md), [DATA_COLLECTION](../DATA_COLLECTION.md), [PRD](../PRD.md).
+Status: implemented for single-case analysis and verified in a real browser against the Docker stack (2026-10-31); entity lookup, similarity search and linked-case fixtures are not built. References: [FRONTEND_INTEGRATION](../FRONTEND_INTEGRATION.md), [DATA_COLLECTION](../DATA_COLLECTION.md), [PRD](../PRD.md).
 
 ## Deliverables
 
-- [ ] Connect the existing frontend shell to real backend contracts: submission, job status, observations, assessment, explanations and reloadable history.
-- [ ] Display original evidence, class/category, risk severity, review uncertainty, model version, coverage, failures and source references; distinguish general spam from fraud.
-- [ ] Add screenshot intake -> Tesseract -> extracted text/URLs -> shared analysis. Keep original image, extraction provenance and errors visible.
-- [ ] Add email intake -> subject/body/header/URL extraction -> appropriate classifiers and evidence. Do not render active artifact HTML.
-- [ ] Add audio intake -> pretrained ASR -> transcript -> shared analysis only if approved weights/runtime are available. Otherwise expose transcript-text support and audio unavailability clearly.
-- [ ] Keep original text alongside any optional translation. Never silently replace missing translation/ASR with invented output.
-- [ ] Add scoped exact-entity lookup and E5/pgvector similarity with versioned 384-dimensional embeddings. Similarity proposes related evidence; analyst review confirms campaign relationships.
-- [ ] Prepare labelled fictional linked-case fixtures and media references under the collection policy; do not claim these represent real investigations.
+- [x] The frontend is connected to the real backend: submission, job status, assessment, explanations, reloadable history, admin screens.
+- [x] The dossier shows the risk level, reasons by source and strength, review uncertainty, model version, limitations and failures, and distinguishes general spam from scam signals. It never labels content safe.
+- [x] Screenshot intake: OCR text, extracted URLs, shared analysis; the original image is previewed next to the extracted text. Verified by uploading a file in the browser.
+- [x] Email intake (EML): subject, body and links are extracted and assessed; active content is not rendered and attachments are not executed. Header authentication (SPF/DKIM/DMARC) is not checked.
+- [x] Audio intake: local Whisper transcription, then the transcript is assessed; the recording is playable in the dossier.
+- [x] Original text is always shown. No translation is offered, so none is substituted.
+- [ ] Exact-entity lookup and E5/pgvector similarity. Not built.
+- [ ] Labelled fictional linked-case fixtures. Not built.
 
 ## Acceptance and handoff
 

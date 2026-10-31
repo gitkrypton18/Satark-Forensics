@@ -1,14 +1,14 @@
 # Phase 05: verification, demonstration, and continuing work
 
-Status: planned. Sunday 2026-11-01 acceptance target. This phase does not imply all long-term product goals can be validated over one weekend.
+Status: partly done (2026-10-31). Automated suites and a manual checklist ([tests/SMOKE_TESTS.md](../../tests/SMOKE_TESTS.md)) exist; production acceptance is not claimed. This phase does not imply all long-term product goals can be validated over one weekend.
 
 ## Verification checklist
 
-- [ ] Check genuine end-to-end intake, extraction, prediction, explanations, entity links, persistence and visible reload for each supported modality.
+- [x] Genuine end-to-end intake, extraction, prediction, explanations, persistence and visible reload for each supported modality (text, screenshot, PDF, EML, audio), run in the Docker stack. Entity links do not exist yet.
 - [ ] Test legitimate lookalikes, rare categories, out-of-scope inputs, invalid uploads, missing feeds/models, extractor errors, retries, duplicate submissions and restarts.
 - [ ] Confirm final-test provenance and absence of cross-source/template/domain leakage. Report independent versus synthetic test results separately.
-- [ ] Check model bundle reload, version selection, checksums, feature/label/threshold consistency and rollback references.
-- [ ] Review data terms/privacy, workspace authorization, safe evidence rendering and traceable audit/results appropriate to implemented scope.
+- [x] Model bundle reload, checksums, pinned source hashes and label/threshold consistency are verified when the registry loads, on Windows and in the Linux container.
+- [x] For the implemented scope: per-user authorization, safe evidence serving (typed, nosniff, sandboxed, access-controlled), and an audit log. Data-term review of the training sources remains in the ML documents.
 - [ ] Demonstrate fictional cases with expected related and unrelated evidence; do not label similarity as confirmed coordinated crime.
 - [ ] Update PROJECT_CONTEXT.md, DELIVERY_PLAN.md and relevant phase docs with actual results, run IDs, model paths, metrics, tests, blockers and next actions. No Git operations without explicit authorization.
 

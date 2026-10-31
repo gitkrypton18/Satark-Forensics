@@ -1,5 +1,7 @@
 # Database Schema
 
+> **Status note (2026-10-31)**: tables that exist today are `analysis_jobs`, `users` and `audit_log` (created by `data/init.sql` and, idempotently, by the backend at startup). Everything else below is a migration design, not an existing table. There is no migration tool yet.
+
 Model/data continuation: [ML_TRAINING.md](ML_TRAINING.md), [DATA_RESOURCES.md](DATA_RESOURCES.md), and [PROJECT_CONTEXT.md](PROJECT_CONTEXT.md). The additions below remain migration designs, not existing tables.
 
 ## 1. Design goals

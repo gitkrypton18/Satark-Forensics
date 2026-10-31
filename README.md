@@ -1,73 +1,102 @@
-# Satark-Forensics
+# Satark Forensics
 
-Satark-Forensics is an AI-assisted, multilingual cyber-fraud intelligence platform for analysing suspicious messages, URLs, emails, screenshots, documents, and calls. It converts unstructured evidence into explainable risk assessments, connected incidents, and campaign-level intelligence for investigators.
+Satark Forensics is an AI-assisted, multilingual platform that helps investigators assess suspicious messages, links, emails, screenshots, documents and call recordings for phishing and scam indicators. It turns unstructured evidence into an **explainable research assessment** with extracted indicators, the reasons behind the rating, and the limits of what was checked.
 
-## Core capabilities
+> Every result is a research assessment that needs human review. The system never labels content "safe": no signals is reported as *insufficient evidence*, and model scores are not calibrated probabilities. See [Limitations](#limitations).
 
-- Multimodal fraud-evidence ingestion
-- Multilingual text extraction and analysis
-- Suspicious URL, domain, email, phone, account, and wallet detection
-- Explainable risk scoring with evidence-backed reasons
-- Entity extraction and cross-artifact correlation
-- Incident creation and investigation workflows
-- Coordinated fraud-campaign detection
-- Investigator copilot for evidence discovery and case summarisation
+## What it does today
 
-## Intelligence model
+| Input | How it is handled |
+|---|---|
+| Message / SMS, email text, call transcript | Classified (scam, spam, benign), with intent and social-engineering signals for messages |
+| URL | Lexical phishing model plus OpenPhish snapshot lookup (the page itself is not opened) |
+| Screenshot (PNG, JPG), PDF | Text extracted with OCR in English, Hindi and Gujarati, then assessed |
+| Email file (EML) | Parsed safely (no attachments executed, no remote content loaded), then assessed |
+| Call recording (WAV, MP3) | Transcribed locally with Whisper, then assessed |
+
+Each submission runs as a background job and produces a dossier: risk level, reasons by source and strength, extracted URLs/emails/phone numbers/payment handles, extracted text, language, model output, reputation status, limitations, and the original upload for comparison. Investigators sign in, see only their own cases, and administrators manage accounts and read an audit log.
 
 ```text
-Artifact → Observation → Entity → Risk Assessment → Incident → Campaign
+sign in -> submit evidence -> job queued -> extract text and indicators -> classify
+        -> rule-based risk fusion -> stored assessment -> dossier, history, audit trail
 ```
 
-Every conclusion must remain traceable to its source artifact. Automated outputs are decision support, not replacements for investigator judgement.
-
-## Technology
-
-- **Backend:** FastAPI and Python
-- **Frontend:** Next.js, React, and TypeScript
-- **Database:** PostgreSQL with pgvector
-- **Runtime:** Docker Compose
-
-## Repository structure
+## Architecture
 
 ```text
-backend/        API, domain contracts, services, and tests
-frontend/       Investigator-facing web application
-data/           Database initialization assets
-docs/           Product and engineering documentation
-tests/          Cross-service validation guidance
+Browser -> nginx (TLS) -> Next.js frontend :3000   (landing, sign-in, dashboard)
+                      \-> FastAPI backend  :8000   (auth, jobs, audit, evidence) -> PostgreSQL + pgvector
+                                |-> ml/src pipeline: TF-IDF/logistic models, SGD URL model, OCR, Whisper, fastText
+                                |-> model resources (read-only volume), evidence uploads (volume)
+```
+
+- **Backend:** FastAPI, PostgreSQL, one worker process with an in-process job pool. Cookie sessions (HTTP-only, same-site) with CSRF header, PBKDF2 passwords, roles, login throttling, audit log, optional retention.
+- **Frontend:** Next.js 16 and React 19, a Tailwind/Radix interface adapted from the owner's Trinetra Forensics project. The browser only calls same-origin `/api/v1`, which Next.js proxies to the backend.
+- **ML:** classical models, chosen for speed and explainability; no heavy model runs on the default text path. Training notebooks and code are in `ml/`.
+
+## Quick start (Docker)
+
+Prerequisites: Docker, and the model resource folder (about 350 MB is needed at run time; see [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) section 1.1).
+
+```bash
+cp .env.example .env
+# edit .env: POSTGRES_PASSWORD, AUTH_SECRET (openssl rand -hex 32), ML_RESOURCES_HOST_DIR,
+# and COOKIE_SECURE=false when you are only trying it on http://localhost
+docker compose up -d --build
+```
+
+Open http://localhost:3000. The first account you register becomes the administrator; after that sign-up closes and administrators create accounts. The backend needs about 20 seconds to load the models before it reports ready (`GET /api/v1/health/ready`).
+
+`WITH_MEDIA=false` builds a much smaller backend image (text, URL and email only, no OCR or audio).
+
+## Development without Docker
+
+```bash
+# database
+docker compose up -d db
+# backend (Python 3.13)
+pip install -r ml/requirements.txt -r backend/requirements.txt
+cd backend && DATABASE_URL=postgresql://sfic:<password>@127.0.0.1:5433/sfic ML_RESOURCES_DIR=<resources> \
+  AUTH_SECRET=<32+ chars> uvicorn app.main:app --port 8000
+# frontend (Node 22)
+cd frontend && npm ci && npm run dev
+```
+
+## Tests
+
+```bash
+(cd backend && pytest -q)      # API, auth, jobs, evidence, security; PostgreSQL tests are opt-in
+(cd ml && pytest -q)           # pipeline, extraction, data audit, export contracts
+(cd frontend && npx tsc --noEmit && npx eslint . && npm run build)
+```
+
+Tests that need the local resource folder or a database skip themselves when it is absent, so a clean machine passes. Set `SATARK_RESOURCE_ROOT` and `SFIC_TEST_DATABASE_URL` to run them. A manual end-to-end checklist is in [tests/SMOKE_TESTS.md](tests/SMOKE_TESTS.md).
+
+## Repository layout
+
+```text
+backend/    FastAPI application and tests
+frontend/   Next.js application
+ml/         pipeline source, training notebooks, tests, requirements
+data/       database initialisation
+deploy/     nginx configuration and backup script
+tools/      brand asset generation
+docs/       product, engineering, deployment and brand documentation
 ```
 
 ## Documentation
 
-- [Product Requirements](docs/PRD.md)
-- [Technical Requirements](docs/TRD.md)
-- [System Architecture](docs/ARCHITECTURE.md)
-- [Backend Design](docs/BACKEND.md)
-- [Frontend Integration](docs/FRONTEND_INTEGRATION.md)
-- [Database Schema](docs/DATABASE_SCHEMA.md)
+[Documentation index](docs/README.md) · [Deployment guide](docs/DEPLOYMENT.md) · [Backend](docs/BACKEND.md) · [Frontend integration](docs/FRONTEND_INTEGRATION.md) · [Architecture](docs/ARCHITECTURE.md) · [ML training and status](docs/ML_TRAINING.md) · [Brand](docs/BRAND.md) · [Product requirements](docs/PRD.md)
 
-## Local development
+## Limitations
 
-Copy `.env.example` to `.env`, then start the application:
+These are known and documented, not hidden:
 
-```bash
-docker compose up --build
-```
+- **Model quality is research-grade.** The URL model has a benign false-positive rate near 10%; legitimate OTP and bank warnings can be flagged; the transcript model was tested on only 9 benign examples; natural Gujarati and real scam-call audio have no independent benchmark. The registry states `production_quality_claim: false`.
+- **No live checks.** Pages are not opened and DNS, TLS and email authentication (SPF/DKIM/DMARC) are not verified; no QR-code extraction.
+- **Not yet built:** incidents, campaigns, similarity search and an investigator copilot (planned in the product documents, not implemented).
+- **Single instance.** One backend process; login lockout and job dispatch are per process.
 
-Services:
+## License
 
-- Web application: `http://localhost:3000`
-- API documentation: `http://localhost:8000/docs`
-- API liveness: `http://localhost:8000/api/v1/health/live`
-- API readiness: `http://localhost:8000/api/v1/health/ready`
-
-If port `5433` is already in use, set `POSTGRES_PORT` in `.env` to another free host port.
-
-## Development principles
-
-- Preserve evidence provenance from ingestion to final conclusion.
-- Keep risk scores explainable and reproducible.
-- Separate raw evidence, extracted observations, resolved entities, and analyst decisions.
-- Treat AI output as untrusted until validated.
-- Protect sensitive evidence through least-privilege access and auditable actions.
+See [LICENSE](LICENSE).

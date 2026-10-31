@@ -16,11 +16,11 @@ This document defines how the Next.js investigator interface communicates with t
 
 ## 3. Configuration
 
-`NEXT_PUBLIC_API_BASE_URL` identifies the browser-visible API base URL.
+The browser calls **same-origin** `/api/v1/...` only. The Next.js server forwards `/api/*` to the backend address given by the build argument `APP_BACKEND_URL` (for example `http://backend:8000` in compose); in production nginx can route `/api/` straight to the backend instead. Because authentication is a same-site cookie, the frontend does not support calling a backend on another origin.
 
 ```text
-Local:      http://localhost:8000/api/v1
-Deployed:   https://<api-host>/api/v1
+Local dev:  browser -> http://localhost:3000/api/v1/...  -> (Next.js proxy) -> http://127.0.0.1:8000
+Deployed:   browser -> https://<domain>/api/v1/...       -> nginx            -> backend
 ```
 
 Do not place API keys, database credentials, provider secrets, or private service URLs in `NEXT_PUBLIC_*` variables because they are exposed to the browser bundle.
@@ -147,7 +147,7 @@ For audio, PDFs and any slow input, submit with `POST /api/v1/jobs` (send an `Id
 
 ## Authentication (2026-10-31)
 
-All analysis routes need `Authorization: Bearer <token>`. Flow: `POST /api/v1/auth/login` (or `/auth/register` for the very first account) returns `{access_token, user: {username, role}}`; store the token, attach it to every call, and on any `401` clear it and go to the login page. `GET /auth/me` restores the session after a reload. `POST /auth/change-password` returns a fresh token (the old one stops working). Show the admin screen (`/auth/users`) only when `role` is `admin`; the server enforces it regardless. Handle `403` (not allowed), `409` (username taken), `429` (too many attempts) with plain messages. A job is visible only to its creator, so a `404` on a job id can mean "not yours". `GET /api/v1/jobs` returns the caller's history.
+Sign-in is a cookie session: `POST /api/v1/auth/login` (or `/auth/register` for the very first account) returns `{user: {username, role}}` and the server sets an HTTP-only, same-site cookie, so JavaScript never holds a token and nothing is stored in `localStorage`. The frontend asks `GET /auth/me` on load to learn who is signed in, sends `X-Satark-CSRF: 1` on every state-changing request, and on any other `401` clears its state and returns to `/login`. `POST /auth/logout` clears the cookie. `POST /auth/change-password` replaces the cookie and ends the user's other sessions. Show the Investigators and Audit Log screens only when `role` is `admin`; the server enforces it regardless. Handle `403` (not allowed), `409` (username taken) and `429` (too many attempts) with plain messages. A job is visible only to its creator, so a `404` on a job id can mean "not yours". `GET /api/v1/jobs` returns the caller's history; for a file job the job details carry `evidence: {kind, url}` and the original file is previewed from `GET /api/v1/jobs/{id}/evidence`.
 
 ## Implemented frontend (2026-10-31)
 
@@ -164,9 +164,10 @@ Flow and routes:
 | Final output | `/history/[id]`, inline on `/analyze` | Risk rating (never "safe"), why (signals with source and strength), extracted indicators with copy, extracted text for files, model scores, reputation feed status, limitations, pipeline notes, job metadata. |
 | History | `/history` | Filterable table of the caller's jobs (admins see all). |
 | Admin | `/users` | Admin only: create investigators, disable or enable accounts. |
+| Admin | `/audit` | Admin only: filterable audit log of sign-ins, failures, account changes, submissions and evidence views. |
 | Account | `/settings` | Change password, service status from `/health/ready`, sign out. |
 
-API access: the browser calls same-origin `/api/v1/...`; `next.config.ts` rewrites it to `APP_BACKEND_URL` (build-time). The token is stored in `localStorage` and attached as a bearer token; a 401 clears it and returns to `/login`.
+API access: the browser calls same-origin `/api/v1/...` (proxied by `next.config.ts` to `APP_BACKEND_URL`, a build-time value). Authentication is the session cookie described above; a `401` clears the UI state and returns to `/login`.
 
 Not built (no backend support yet, so no placeholder screens): incidents, campaigns, entity search, reports/PDF export, the copilot, QR and live-page analysis.
 
@@ -174,3 +175,6 @@ Not built (no backend support yet, so no placeholder screens): incidents, campai
 
 The logo pack is integrated: the lockup in the sidebar and landing hero, the stacked logo on login and sign-up, the mark in the header and the "analysing" loader, and the generated favicon, app icons and link-preview image. Theme accents (`--primary`, `--accent`, `--ring`, charts) and the matrix intro use the logo's teal-emerald. See [BRAND.md](BRAND.md).
 
+### Layout and accessibility (2026-10-31)
+
+Below the `lg` breakpoint the navigation is a slide-over drawer (hamburger in the header, overlay, Escape or any navigation closes it), Case History shows tappable cards instead of a table, and the page never scrolls sideways. Icon buttons have accessible names, form fields have labels, the active page is marked `aria-current`, a "Skip to content" link appears on the first Tab, and looping animations are disabled under the system "reduce motion" setting. A scripted scan of every signed-in page found one unnamed control (the evidence text box), since fixed. The dossier shows each model's version and previews the original evidence (image, audio player or download).

@@ -1,5 +1,7 @@
 # Executed ML progress and continuation
 
+> **Status note (2026-10-31)**: this is the historical training log, newest checkpoint first, with older checkpoints kept for provenance. It covers the ML layer only; the application built on top of it is described in [BACKEND.md](BACKEND.md).
+
 Updated 2026-10-31, Asia/Calcutta. This file records executed evidence, not the planned completion of all models. Active objective: complete the notebooks, audited data processing, feature engineering, classifier training/metrics, and reload-tested saved Python pipelines. Follow PROJECT_CONTEXT.md and ML_TRAINING.md; no Git operations without explicit permission.
 
 ## Fast lightweight checkpoint — 2026-10-31

@@ -1,5 +1,7 @@
 # Working-product acceptance
 
+> **Status note (2026-10-31)**: the sections at the end of this file record what has been built since. The list of required capabilities below is the target; the backend, jobs, authentication, audit log, evidence preview and frontend are done, while incidents, campaigns, similarity search, entity views and broader validation are not.
+
 The product goal is the phishing-focused investigation platform described in PRD.md and TRD.md. A demonstration pack only exercises the product. It does not narrow scope, establish general accuracy, or replace support for arbitrary operator inputs.
 
 ## Current ML implementation
@@ -37,3 +39,7 @@ Added to the integration above: background analysis jobs with persisted results,
 ## Authentication status (2026-10-31)
 
 Backend authentication and authorization (roles, revocable tokens, throttling, per-user job ownership) are implemented and tested. Still required: the login/UI, an audit log of analyst actions, persisted artifacts/entities/incidents, and an evidence retention policy.
+
+## Final hardening status (2026-10-31)
+
+Added since the earlier notes: cookie sessions with CSRF protection, an audit log, original-evidence preview, optional retention, Linux-portable model loading, production images and compose file, an nginx configuration and backup script, responsive and accessible UI. Verified in Docker with the real models and in a real browser (file upload, evidence preview, audit log, phone layout). Still required for the full product: incidents, campaigns, similarity search, entity views and analyst decisions; independent validation data; and the open model-quality items listed in the README.

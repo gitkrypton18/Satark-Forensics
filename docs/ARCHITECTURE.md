@@ -1,5 +1,7 @@
 # System Architecture
 
+> **Status note (2026-10-31)**: the pipeline described here is the design. Implemented so far: artifact intake as background jobs, classification, risk fusion, persisted assessments, authentication, audit log and evidence storage. Observations, entities, incidents and campaigns are not built. [BACKEND.md](BACKEND.md) section 2 and [DEPLOYMENT.md](DEPLOYMENT.md) describe what is implemented and verified today.
+
 Current status and execution order: [PROJECT_CONTEXT.md](PROJECT_CONTEXT.md) and [DELIVERY_PLAN.md](DELIVERY_PLAN.md). Data and offline training design: [DATA_RESOURCES.md](DATA_RESOURCES.md) and [ML_TRAINING.md](ML_TRAINING.md).
 
 ## 1. Purpose
