@@ -1,0 +1,62 @@
+import unittest
+
+from src.lexicon_rules import notices, scan
+
+
+def codes(text):
+    return {hit["code"] for hit in scan(text)}
+
+
+class LexiconRuleTests(unittest.TestCase):
+    def test_asking_for_an_otp_fires_in_three_languages(self):
+        self.assertIn("rule_secret_request", codes("Sir please share your OTP now to avoid account block"))
+        self.assertIn("rule_secret_request", codes("कृपया अपना OTP बताएं नहीं तो खाता बंद हो जाएगा"))
+        self.assertIn("rule_secret_request", codes("કૃપા કરીને તમારો OTP જણાવો નહીંતર ખાતું બંધ થશે"))
+
+    def test_genuine_warnings_not_to_share_do_not_fire(self):
+        for text in ("123456 is your OTP. Do not share it with anyone.",
+                     "Never share your OTP, PIN or password with anyone, even the bank.",
+                     "आपका OTP 123456 है। इसे किसी से साझा न करें।",
+                     "તમારો OTP 123456 છે. કોઈને શેર ન કરો."):
+            self.assertNotIn("rule_secret_request", codes(text), text)
+
+    def test_ordinary_transaction_and_chat_messages_are_quiet(self):
+        for text in ("Rs 1,250.00 debited from A/c XX1234 on 12-Oct at AMAZON. If not you, call the number on your card.",
+                     "Your EMI of Rs 4,000 is due on 5 Nov. Pay via the official app.",
+                     "Lunch tomorrow at 1? I will bring the documents.",
+                     "तुम्हारा पार्सल आज शाम तक पहुँच जाएगा।"):
+            self.assertEqual(scan(text), [], text)
+
+    def test_remote_access_apps_and_digital_arrest(self):
+        self.assertIn("rule_remote_access", codes("Install AnyDesk and tell me the 9 digit code so I can fix your account"))
+        self.assertIn("rule_digital_arrest", codes("You are under digital arrest. Do not disconnect the video call."))
+        self.assertIn("rule_digital_arrest", codes("CBI case registered against your Aadhaar for money laundering, you will be arrested"))
+        self.assertIn("rule_digital_arrest", codes("तुम्हारे खिलाफ पुलिस में मामला दर्ज है, गिरफ्तार किया जाएगा"))
+        self.assertNotIn("rule_digital_arrest", codes("The police station will be closed on Sunday."))
+
+    def test_fee_for_a_prize_secrecy_and_upi_tricks(self):
+        self.assertIn("rule_advance_fee", codes("You won the lottery! Pay a processing fee of Rs 5000 to claim your prize"))
+        self.assertNotIn("rule_advance_fee", codes("The registration fee for the exam is Rs 500."))
+        self.assertIn("rule_secrecy", codes("This is confidential. Do not tell anyone about this call."))
+        self.assertIn("rule_secrecy", codes("કોઈને ન કહો, આ ગુપ્ત છે"))
+        self.assertIn("rule_upi_trick", codes("Enter your UPI PIN to receive Rs 2000 in your account"))
+        self.assertIn("rule_task_scam", codes("Earn Rs 5000 per day by liking videos. Join our Telegram group."))
+
+    def test_empty_and_huge_input_are_safe(self):
+        self.assertEqual(scan(""), [])
+        self.assertEqual(scan("   "), [])
+        self.assertIsInstance(scan("a" * 200000), list)
+
+    def test_matched_text_is_a_short_phrase_not_the_whole_message(self):
+        hit = scan("Please share your OTP right now. " + "x " * 500)[0]
+        self.assertLessEqual(len(hit["matched"]), 60)
+
+    def test_genuine_otp_notice_is_recognised_but_a_request_is_not(self):
+        self.assertEqual(notices("482913 is your OTP for login. Do not share it with anyone. - HDFC Bank"), ["otp_notice"])
+        self.assertEqual(notices("आपका OTP 123456 है। इसे किसी से साझा न करें।"), ["otp_notice"])
+        self.assertEqual(notices("Please share your OTP"), [])
+        self.assertEqual(notices("Your parcel is held. Pay Rs 49 to release it."), [])
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -52,4 +52,21 @@ class LanguageTests(unittest.TestCase):
             self.assertEqual(result['predictions'][0]['language'],'en')
             self.assertEqual(result['predictions'][0]['status'],'detected')
 
+    def test_text_fasttext_cannot_classify_is_uncertain_not_an_error(self):
+        # Found by evaluation: digits-only or symbol-only text makes fastText return no labels, which used to raise IndexError (HTTP 500).
+        import sys
+        import types
+        class FakeFast:
+            def predict(self,text,k,threshold,errors):
+                return []
+        fake=types.SimpleNamespace(load_model=lambda path:types.SimpleNamespace(f=FakeFast()))
+        with TemporaryDirectory() as directory:
+            model=Path(directory)/'models/language_id/lid.176.ftz'; model.parent.mkdir(parents=True); model.write_bytes(b'fixture')
+            with patch.dict(sys.modules,{'fasttext':fake}):
+                import src.language_id_worker as worker
+                worker._load.cache_clear()
+                result=detect_languages(directory,['123456 7890'])
+            self.assertEqual(result['predictions'][0]['status'],'uncertain')
+            self.assertIsNone(result['predictions'][0]['language'])
+
 if __name__=='__main__': unittest.main()

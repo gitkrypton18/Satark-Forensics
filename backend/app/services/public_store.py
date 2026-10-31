@@ -45,6 +45,7 @@ CREATE TABLE IF NOT EXISTS citizen_reports (
   admin_note TEXT NOT NULL DEFAULT '',
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+ALTER TABLE citizen_reports ADD COLUMN IF NOT EXISTS reporter_type TEXT NOT NULL DEFAULT '';
 CREATE INDEX IF NOT EXISTS citizen_reports_created_idx ON citizen_reports (created_at DESC);
 CREATE TABLE IF NOT EXISTS advisories (
   id BIGSERIAL PRIMARY KEY,
@@ -59,6 +60,7 @@ CREATE TABLE IF NOT EXISTS advisories (
 CREATE INDEX IF NOT EXISTS advisories_created_idx ON advisories (created_at DESC);
 """
 REPORT_STATUSES = ("new", "reviewing", "forwarded", "closed")
+REPORTER_TYPES = ("", "citizen", "student", "government_employee", "organisation", "other")
 LIMITS = {"incident_when": 100, "channel": 100, "amount_lost": 40, "details": 4000, "contact": 200, "admin_note": 2000}
 MAX_INDICATORS = 20
 _schema_ready = False
@@ -123,16 +125,17 @@ def create_report(data: dict) -> str:
     kind, level = data.get("kind"), data.get("risk_level")
     with connect() as connection:
         connection.execute(
-            """INSERT INTO citizen_reports (reference,kind,risk_level,scam_type,incident_when,channel,amount_lost,details,indicators,contact)
-               VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
+            """INSERT INTO citizen_reports (reference,kind,risk_level,scam_type,incident_when,channel,amount_lost,details,indicators,contact,reporter_type)
+               VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
             (reference, kind if kind in KINDS else None, level if level in LEVELS else None,
              (data.get("scam_type") or "")[:60] or None, clip("incident_when"), clip("channel"), clip("amount_lost"),
-             clip("details"), json.dumps(indicators), clip("contact")))
+             clip("details"), json.dumps(indicators), clip("contact"),
+             data.get("reporter_type") if data.get("reporter_type") in REPORTER_TYPES else ""))
     return reference
 
 
 _REPORT_COLUMNS = ("id", "reference", "created_at", "kind", "risk_level", "scam_type", "incident_when", "channel",
-                   "amount_lost", "details", "indicators", "contact", "status", "admin_note", "updated_at")
+                   "amount_lost", "details", "indicators", "contact", "status", "admin_note", "updated_at", "reporter_type")
 
 
 def list_reports(status: str | None = None, limit: int = 200) -> list[dict]:
@@ -246,6 +249,7 @@ def report_trends(weeks: int = 12) -> dict:
         by_type = rows("SELECT COALESCE(scam_type,'Unclassified'),count(*) FROM citizen_reports WHERE created_at>=%s GROUP BY 1 ORDER BY 2 DESC LIMIT 10")
         by_channel = rows("SELECT COALESCE(NULLIF(channel,''),'Not stated'),count(*) FROM citizen_reports WHERE created_at>=%s GROUP BY 1 ORDER BY 2 DESC LIMIT 10")
         by_status = rows("SELECT status,count(*) FROM citizen_reports WHERE created_at>=%s GROUP BY 1")
+        by_reporter = rows("SELECT COALESCE(NULLIF(reporter_type,''),'not_stated'),count(*) FROM citizen_reports WHERE created_at>=%s GROUP BY 1 ORDER BY 2 DESC")
         weekly = rows("SELECT date_trunc('week',created_at)::date,count(*) FROM citizen_reports WHERE created_at>=%s GROUP BY 1 ORDER BY 1")
         total = rows("SELECT count(*) FROM citizen_reports WHERE created_at>=%s")[0][0]
         response = rows("SELECT avg(extract(epoch FROM (updated_at-created_at))/3600), count(*) FROM citizen_reports WHERE created_at>=%s AND status<>'new'")[0]
@@ -254,7 +258,16 @@ def report_trends(weeks: int = 12) -> dict:
             "by_scam_type": [{"label": a, "count": b} for a, b in by_type],
             "by_channel": [{"label": a, "count": b} for a, b in by_channel],
             "by_status": dict(by_status),
+            "by_reporter_type": [{"label": a, "count": b} for a, b in by_reporter],
             "weekly": [{"week": str(a), "count": b} for a, b in weekly],
             "average_hours_to_first_update": round(float(response[0]), 1) if response[0] is not None else None,
             "updated_reports": response[1],
             "note": "Counts from reports citizens chose to send. Self-reported and not verified."}
+
+
+def purge_reports_older_than(days: int, now: datetime | None = None) -> int:
+    """Delete citizen reports (and their contact details) older than the agreed retention period."""
+    ensure_schema()
+    cutoff = (now or datetime.now(timezone.utc)) - timedelta(days=days)
+    with connect() as connection:
+        return len(connection.execute("DELETE FROM citizen_reports WHERE created_at < %s RETURNING id", (cutoff,)).fetchall())

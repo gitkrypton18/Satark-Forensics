@@ -3,6 +3,7 @@ from pathlib import Path
 import csv
 import re
 from .data_audit import canonical_url,file_digest
+from .lexicon_rules import notices as scan_notices, scan as scan_rules
 
 VERSION='offline_observations_v1'
 
@@ -85,6 +86,8 @@ def enrich_result(request,result,root):
                 'detail':code['parsed'],'producer':VERSION,
                 'meaning':'A QR code requests a UPI payment to this handle; the payee name inside a QR code is not verified.'})
     result['observed_indicators']=indicators
+    result['rule_signals']=scan_rules(text) if request['kind']!='url' else []
+    result['rule_notices']=scan_notices(text) if request['kind']!='url' else []
     result['reputation']=reputation
     result['evidence_provenance']={'producer':VERSION,'text_offsets':'Unicode code points in input text, or media.text for extracted files',
         'indicator_types':'URL, email candidate, Indian phone candidate, selected UPI-handle candidates',

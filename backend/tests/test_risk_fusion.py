@@ -146,3 +146,32 @@ def test_url_structure_signals_are_weak_and_deduplicated():
     urls = [{"type": "url", "normalized": u} for u in ("http://192.168.0.9/login", "http://10.1.1.1/x", "http://xn--pypal-4ve.com/", "http://u:p@a.example/")]
     out = fuse({"kind": "message", "components": {}, "observed_indicators": urls})
     assert codes(out) == {"url_ip_host", "url_punycode_host", "url_embedded_credentials"} and out["risk_level"] == "low"
+
+
+def test_rule_hit_is_its_own_evidence_family():
+    rule = [{"code": "rule_secret_request", "text": "Asks you to share an OTP, PIN, password or card detail", "matched": "share your OTP"}]
+    alone = fuse({**message(), "rule_signals": rule})
+    assert alone["risk_level"] == "medium" and "Asks you to share an OTP" in " ".join(alone["reasons"])
+    # a rule plus the message model are two independent lines of evidence
+    assert fuse({**message("scam"), "rule_signals": rule})["risk_level"] == "high"
+    # several rules together are still one family
+    two = rule + [{"code": "rule_secrecy", "text": "Tells you not to tell anyone", "matched": "tell no one"}]
+    assert fuse({**message(), "rule_signals": two})["risk_level"] == "medium"
+
+
+def test_rules_are_ignored_for_qr_only_text():
+    rule = [{"code": "rule_secret_request", "text": "x", "matched": "y"}]
+    out = fuse({**message(), "rule_signals": rule, "media": {"text_source": "qr_only"}})
+    assert out["risk_level"] != "high" and not any(s["code"] == "rule_secret_request" for s in out["signals"])
+
+
+def test_plain_otp_notice_is_downgraded_but_never_called_safe():
+    notice = {"rule_notices": ["otp_notice"], "rule_signals": [], "observed_indicators": []}
+    out = fuse({**message("scam", "OTP / Credential Theft"), **notice})
+    assert out["risk_level"] == "low" and any("one-time-password notice" in text for text in out["limitations"])
+    assert '"risk_level": "safe"' not in json.dumps(out)
+    # a link, a phone number or a rule hit removes the downgrade
+    with_link = {**notice, "observed_indicators": [{"type": "url", "normalized": "http://x.example/"}]}
+    assert fuse({**message("scam", "OTP / Credential Theft"), **with_link})["risk_level"] == "medium"
+    asked = {**notice, "rule_signals": [{"code": "rule_secret_request", "text": "Asks you to share an OTP", "matched": "share your OTP"}]}
+    assert fuse({**message("scam", "OTP / Credential Theft"), **asked})["risk_level"] == "high"

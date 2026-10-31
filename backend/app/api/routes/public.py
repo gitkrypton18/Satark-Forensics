@@ -97,6 +97,7 @@ class ReportIn(BaseModel):
     details: str = Field(default="", max_length=public_store.LIMITS["details"])
     indicators: list[str] = Field(default_factory=list, max_length=public_store.MAX_INDICATORS)
     contact: str = Field(default="", max_length=public_store.LIMITS["contact"])
+    reporter_type: Literal["", "citizen", "student", "government_employee", "organisation", "other"] = ""
 
 
 class ReportUpdate(BaseModel):

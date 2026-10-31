@@ -146,6 +146,12 @@ def _collect(result: dict) -> list[dict]:
         signals.append(_signal("reputation_listed", "reputation",
                                "URL appears in the OpenPhish snapshot", "strong", family="reputation", url=hit.get("url")))
 
+    if (result.get("media") or {}).get("text_source") not in TEXT_MODEL_SOURCES_IGNORED:
+        # Fixed language-independent rules (see ml/src/lexicon_rules.py): their own evidence family, so a rule hit
+        # plus a model label corroborate each other, while several rules together stay a single line of evidence.
+        for rule in result.get("rule_signals") or []:
+            signals.append(_signal(rule["code"], "rule", rule["text"], "moderate", family="rules", matched=rule.get("matched")))
+
     if kind in POSITIVE_LABEL and kind in components and not _transcript_model_unusable(result):
         label, score = _top(components[kind])
         if label == POSITIVE_LABEL[kind]:
@@ -178,7 +184,20 @@ def _collect(result: dict) -> list[dict]:
                                    "URL has phishing-like lexical patterns", "moderate",
                                    family="url",
                                    flagged=len(flagged), total=urls.get("count", len(urls["predictions"]))))
+    if _is_plain_otp_notice(result):
+        # A genuine "your OTP is 123456, do not share it" text is the classifiers' best-known false alarm. With no link,
+        # no phone number to call and no rule hit, the text-model signals are kept but only as weak evidence.
+        for signal in signals:
+            if signal["source"] == "model" and signal["family"] == "text" and signal["strength"] == "moderate":
+                signal["strength"] = "weak"
     return signals
+
+
+def _is_plain_otp_notice(result: dict) -> bool:
+    if "otp_notice" not in (result.get("rule_notices") or []) or result.get("rule_signals"):
+        return False
+    hooks = {"url", "phone", "email", "upi_handle", "qr_upi_payment"}
+    return not any(i.get("type") in hooks for i in result.get("observed_indicators", []))
 
 
 def _level(signals: list[dict]) -> str:
@@ -211,6 +230,8 @@ def _limitations(result: dict, signals: list[dict]) -> list[str]:
         limitations.append("Language is uncertain or outside validated English/Hindi coverage.")
     if any(s["code"] == "scam_intent" and s["evidence"].get("label") == "OTP / Credential Theft" for s in signals):
         limitations.append("OTP detection has known false positives on legitimate OTP/bank messages; verify the sender.")
+    if _is_plain_otp_notice(result):
+        limitations.append("This reads like a standard one-time-password notice (it tells you not to share the code), so the model alerts were reduced to weak evidence. Only use the code yourself, and never read it out to anyone who contacts you.")
     if _transcript_model_unusable(result):
         limitations.append("The call-transcript model was not used: it is only usable on English text and flags nearly every non-English transcript as a scam. Rely on the other evidence and on human review.")
     if result.get("kind") == "email":

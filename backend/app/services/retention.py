@@ -2,7 +2,7 @@
 
 Disabled by default (0 days keeps everything). When UPLOAD_RETENTION_DAYS is set, finished jobs older
 than that are deleted together with their stored evidence file, unless another job still uses the same
-file (files are named by SHA-256, so identical uploads share one file). AUDIT_RETENTION_DAYS is separate.
+file (files are named by SHA-256, so identical uploads share one file). AUDIT_RETENTION_DAYS and REPORT_RETENTION_DAYS (citizen reports, including contact details) are separate.
 """
 from __future__ import annotations
 
@@ -29,7 +29,7 @@ def _inside(root: Path, path: Path) -> bool:
 
 def purge_expired(now: datetime | None = None) -> dict:
     now = now or datetime.now(timezone.utc)
-    summary = {"jobs": 0, "files": 0, "audit": 0}
+    summary = {"jobs": 0, "files": 0, "audit": 0, "reports": 0}
     root = Path(settings.upload_dir)
     if settings.upload_retention_days > 0:
         cutoff = now - timedelta(days=settings.upload_retention_days)
@@ -58,6 +58,9 @@ def purge_expired(now: datetime | None = None) -> dict:
                     part.unlink(missing_ok=True)
     if settings.audit_retention_days > 0:
         summary["audit"] = audit_store.purge_older_than(settings.audit_retention_days)
+    if settings.report_retention_days > 0:
+        from app.services import public_store
+        summary["reports"] = public_store.purge_reports_older_than(settings.report_retention_days, now)
     if any(summary.values()):
         audit_store.record("system", "retention.purge", summary)
         logger.info("retention purge: %s", summary)
@@ -66,7 +69,7 @@ def purge_expired(now: datetime | None = None) -> dict:
 
 def start_background() -> None:
     """Run once now, then every few hours, in a daemon thread. No-op when both policies are off."""
-    if settings.upload_retention_days <= 0 and settings.audit_retention_days <= 0:
+    if settings.upload_retention_days <= 0 and settings.audit_retention_days <= 0 and settings.report_retention_days <= 0:
         return
 
     def loop() -> None:

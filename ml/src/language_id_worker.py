@@ -27,7 +27,10 @@ def predict(model_path, texts):
         # builds a numpy array with copy=False, which fails on NumPy 2.
         pairs=model.f.predict(' '.join(text.split()),3,0.0,'strict')
         top=[{'language':label.removeprefix('__label__'),'score':float(score)} for score,label in pairs]
-        reliable=sum(c.isalpha() for c in text)>=20 and top[0]['score']>=.7 and top[0]['score']-top[1]['score']>=.2
+        # fastText returns nothing for text with no recognisable characters (digits or symbols only): that is
+        # 'uncertain', not an error.
+        second=top[1]['score'] if len(top)>1 else 0.0
+        reliable=bool(top) and sum(c.isalpha() for c in text)>=20 and top[0]['score']>=.7 and top[0]['score']-second>=.2
         results.append({'status':'detected' if reliable else 'uncertain','language':top[0]['language'] if reliable else None,'candidates':top})
     with path.open('rb') as stream: sha=hashlib.file_digest(stream,'sha256').hexdigest()
     return {'component':'fasttext_lid176','model_sha256':sha,'probabilities_calibrated':False,

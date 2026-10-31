@@ -46,6 +46,7 @@ class Settings(BaseSettings):
     # 0 keeps everything. When set, finished jobs (and their stored evidence files) older than this are purged.
     upload_retention_days: int = 0
     audit_retention_days: int = 0
+    report_retention_days: int = 0   # 0 keeps citizen reports; set after the office agrees a retention period
     admin_username: str | None = None
     admin_password: str | None = None
 

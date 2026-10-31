@@ -76,3 +76,26 @@ def test_trends_and_csv_export(stack, visitor):
     assert second_user(stack).get("/api/v1/reports/export.csv").status_code == 403
     assert visitor.get("/api/v1/stats/report-trends").status_code == 401
     assert any(row["action"] == "reports.export" for row in stack.get("/api/v1/audit?limit=100").json())
+
+
+def test_reporter_type_is_stored_validated_and_counted(stack, visitor):
+    assert visitor.post("/api/v1/public/report", json={**REPORT, "reporter_type": "student"}).status_code == 201
+    assert visitor.post("/api/v1/public/report", json={**REPORT, "reporter_type": "government_employee"}).status_code == 201
+    assert visitor.post("/api/v1/public/report", json=REPORT).status_code == 201                       # optional
+    assert visitor.post("/api/v1/public/report", json={**REPORT, "reporter_type": "hacker"}).status_code == 422
+    listed = stack.get("/api/v1/reports").json()
+    assert sorted(r["reporter_type"] for r in listed) == ["", "government_employee", "student"]
+    trends = stack.get("/api/v1/stats/report-trends").json()
+    assert {x["label"]: x["count"] for x in trends["by_reporter_type"]} == {"student": 1, "government_employee": 1, "not_stated": 1}
+
+
+def test_report_retention_deletes_only_old_reports(stack, visitor):
+    from datetime import datetime, timedelta, timezone
+    from app.core.database import connect
+    for _ in range(2):
+        assert visitor.post("/api/v1/public/report", json=REPORT).status_code == 201
+    with connect() as connection:
+        connection.execute("UPDATE citizen_reports SET created_at = now() - interval '400 days' WHERE id = (SELECT min(id) FROM citizen_reports)")
+    assert public_store.purge_reports_older_than(365, datetime.now(timezone.utc)) == 1
+    assert len(stack.get("/api/v1/reports").json()) == 1
+    assert public_store.purge_reports_older_than(365, datetime.now(timezone.utc) + timedelta(days=1)) == 0
