@@ -2,6 +2,7 @@
 from pathlib import Path
 import json
 import os
+import shutil
 import subprocess
 import tempfile
 import hashlib
@@ -36,14 +37,22 @@ class MediaExtractor:
         self.tessdata=self.root/'assets/ocr/tessdata_fast'
         if not self.tessdata.exists(): self.tessdata=self.root/'ocr/tessdata_fast'
         self.whisper=None
+    def _tool(self,name):
+        """Bundled Windows build if present, otherwise the system install (apt install tesseract-ocr ffmpeg)."""
+        bundled=self.native/(name+'.exe')
+        # The bundled build is a Windows program: never try to run it elsewhere, even if the file is visible
+        # (for example through a bind mount of a Windows folder into a Linux container).
+        if os.name=='nt' and bundled.is_file(): return bundled
+        found=shutil.which(name)
+        return Path(found) if found else None
     def _command(self,args,timeout=120):
         env=os.environ.copy(); env['PATH']=str(self.native)+os.pathsep+env.get('PATH','')
         return subprocess.run([str(v) for v in args],env=env,capture_output=True,timeout=timeout,
                               creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
     def ocr(self,path,languages='eng+hin+guj'):
         if languages not in ('eng','hin','guj','eng+hin','eng+guj','eng+hin+guj'): raise ValueError('Unsupported OCR language selection')
-        executable=self.native/'tesseract.exe'
-        if not executable.is_file(): raise FileNotFoundError('Native Tesseract runtime is unavailable')
+        executable=self._tool('tesseract')
+        if executable is None: raise FileNotFoundError('Native Tesseract runtime is unavailable')
         process=self._command([executable,path,'stdout','--tessdata-dir',self.tessdata,'-l',languages,'--oem','1','--psm','6'],120)
         if process.returncode: raise RuntimeError('OCR extraction failed: '+process.stderr.decode('utf-8',errors='replace')[-1000:])
         return process.stdout.decode('utf-8',errors='replace').strip()
@@ -84,8 +93,8 @@ class MediaExtractor:
         return {'text':'Subject: '+str(message.get('Subject',''))+'\n\n'+'\n'.join(parts),
             'method':'local_mime_parser','attachments_executed':False,'remote_content_loaded':False}
     def extract_audio(self,path,language=None,translate=False):
-        ffmpeg=self.native/'ffmpeg.exe'
-        if not ffmpeg.is_file(): raise FileNotFoundError('Native audio decoder is unavailable')
+        ffmpeg=self._tool('ffmpeg')
+        if ffmpeg is None: raise FileNotFoundError('Native audio decoder is unavailable')
         process=self._command([ffmpeg,'-hide_banner','-nostdin','-loglevel','error','-protocol_whitelist','file,pipe',
             '-i',path,'-t','600','-vn','-ac','1','-ar','16000','-f','f32le','pipe:1'],120)
         if process.returncode: raise RuntimeError('Audio decoding failed: '+process.stderr.decode('utf-8',errors='replace')[-1000:])

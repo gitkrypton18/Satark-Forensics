@@ -45,4 +45,30 @@ class MediaInferenceTests(unittest.TestCase):
         self.assertEqual(result['media']['kind'],'audio')
 
 
+    def test_system_tesseract_and_ffmpeg_are_used_when_no_bundled_build_exists(self):
+        from unittest.mock import patch
+        with TemporaryDirectory() as directory:
+            extractor=MediaExtractor(directory)
+            with patch('shutil.which',side_effect=lambda name:'/usr/bin/'+name if name in ('tesseract','ffmpeg') else None):
+                self.assertEqual(extractor._tool('tesseract'),Path('/usr/bin/tesseract'))
+                self.assertEqual(extractor._tool('ffmpeg'),Path('/usr/bin/ffmpeg'))
+            with patch('shutil.which',return_value=None):
+                self.assertIsNone(extractor._tool('tesseract'))
+                with self.assertRaises(FileNotFoundError): extractor.ocr(Path('x.png'))
+
+    def test_a_windows_executable_is_never_used_on_another_platform(self):
+        import os
+        import types
+        from unittest.mock import patch
+        import src.media_inference as module
+        platform=lambda name:types.SimpleNamespace(name=name,environ=os.environ)  # only this module sees it
+        with TemporaryDirectory() as directory:
+            folder=Path(directory)/'runtime/media_native/Library/bin'; folder.mkdir(parents=True)
+            (folder/'tesseract.exe').write_bytes(b'not executed fixture')
+            extractor=MediaExtractor(directory)
+            with patch.object(module,'os',platform('posix')),patch('shutil.which',return_value=None):
+                self.assertIsNone(extractor._tool('tesseract'))
+            with patch.object(module,'os',platform('nt')):
+                self.assertEqual(extractor._tool('tesseract'),(folder/'tesseract.exe').resolve())
+
 if __name__=='__main__': unittest.main()

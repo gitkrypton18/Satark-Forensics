@@ -20,6 +20,19 @@ PRIMARY={'message','url','email','transcript'}
 HEADS={'intent'}|{'social_'+name for name in SOCIAL}
 
 
+def locate_bundle(root: Path, recorded: str) -> Path:
+    """The registry records absolute paths from the machine that trained the models (for example a
+    Windows drive). Resolve each bundle relative to this registry's own folder instead, so the same
+    registry works on any host or mount point."""
+    parts=re.split(r'[\\/]+',str(recorded))
+    names=[part.lower() for part in parts]
+    marker=root.name.lower()
+    if marker in names:
+        index=len(names)-1-names[::-1].index(marker)
+        return root.joinpath(*parts[index+1:])
+    return Path(recorded)
+
+
 def labels_from_scores(model,probabilities):
     classes=np.asarray(model.classes_)
     if len(classes)==2 and model.positive_label is not None:
@@ -64,6 +77,7 @@ class PortableExecutor:
         self.entries.update({'message_'+key:value for key,value in self.registry.get('message_heads',{}).items()})
         if not PRIMARY<=set(self.entries): raise ValueError('Four verified primary classifiers required')
         self.root=self.path.parent
+        self.entries={name:{**entry,'bundle':str(locate_bundle(self.root,entry['bundle']))} for name,entry in self.entries.items()}
         for name,entry in self.entries.items():
             folder=Path(entry['bundle']).resolve(strict=True)
             if not folder.is_relative_to(self.root.resolve()): raise ValueError('Model is outside trusted model root')

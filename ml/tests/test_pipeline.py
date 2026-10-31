@@ -77,4 +77,24 @@ class PipelineTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,'Quality-rejected'): PortableExecutor(registry)
 
 
+    def test_registry_paths_from_another_machine_resolve_inside_this_registry_folder(self):
+        from src.pipeline import locate_bundle
+        root=Path('/srv/resources/trained_models')
+        self.assertEqual(locate_bundle(root,r'F:\HACKHATHONS\Resources\trained_models\url\url_v1'),root/'url'/'url_v1')
+        self.assertEqual(locate_bundle(root,'/other/place/TRAINED_MODELS/message/heads/intent/v2'),root/'message'/'heads'/'intent'/'v2')
+        self.assertEqual(locate_bundle(root,'/elsewhere/bundle'),Path('/elsewhere/bundle'))  # no marker: unchanged
+
+    def test_registry_with_foreign_absolute_paths_loads_from_its_own_folder(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory)/'trained_models'; bundle=root/'url'/'rejected'; bundle.mkdir(parents=True)
+            (root/'quality_reviews').mkdir()
+            (root/'quality_reviews'/'rejected.json').write_text(json.dumps({'deployment_eligible':False}))
+            registry=root/'deployment_selection.json'
+            foreign=r'Z:\training-box\Resources\trained_models\url\rejected'
+            registry.write_text(json.dumps({'production_quality_claim':False,
+                'classifiers':{name:{'bundle':foreign} for name in ('url','message','email','transcript')}}))
+            # The bundle is found through the registry folder (the recorded Z: path does not exist),
+            # so loading reaches the quality review instead of failing on a missing path.
+            with self.assertRaisesRegex(ValueError,'Quality-rejected'): PortableExecutor(registry)
+
 if __name__=='__main__': unittest.main()

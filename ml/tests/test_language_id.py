@@ -36,4 +36,20 @@ class LanguageTests(unittest.TestCase):
             self.assertTrue(result['review_required'])
 
 
+    def test_in_process_fasttext_is_used_when_no_isolated_runtime_exists(self):
+        import sys
+        import types
+        class FakeFast:
+            def predict(self,text,k,threshold,errors):
+                return [(0.93,'__label__en'),(0.03,'__label__fr'),(0.01,'__label__de')][:k]
+        fake=types.SimpleNamespace(load_model=lambda path:types.SimpleNamespace(f=FakeFast()))
+        with TemporaryDirectory() as directory:
+            model=Path(directory)/'models/language_id/lid.176.ftz'; model.parent.mkdir(parents=True); model.write_bytes(b'fixture')
+            with patch.dict(sys.modules,{'fasttext':fake}):
+                import src.language_id_worker as worker
+                worker._load.cache_clear()
+                result=detect_languages(directory,['This is a plain English sentence for testing.'])
+            self.assertEqual(result['predictions'][0]['language'],'en')
+            self.assertEqual(result['predictions'][0]['status'],'detected')
+
 if __name__=='__main__': unittest.main()
