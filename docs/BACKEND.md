@@ -127,6 +127,10 @@ Official problem: PS000102 "Smart System for Detecting Phishing and Cyber Fraud"
 - **Send a report to the district office.** After a risky result the visitor can tick a consent box and send the summary (optionally with a phone or email) to this system's administrators. It is stored in `citizen_reports` with a reference number (`SK-XXXXXXXX`) and says plainly that it is **not** a police complaint. Administrators triage it on the "Citizen Reports" page (new, reviewing, forwarded, closed, plus a note); each change is audited. `POST /public/report` requires `consent: true`; `GET /reports` and `PATCH /reports/{id}` are administrators only.
 - **District totals.** `public_events` stores only: time, event (`check`, `report_opened`, `report_copied`), content kind, risk level, scam type. `GET /api/v1/stats/public-usage` (administrators) feeds a card on the Overview.
 
+## 2g. Link graph, investigative copilot, dataset ingest
+
+Full design, safety rules, endpoints and key setup: [COPILOT_AND_GRAPH.md](COPILOT_AND_GRAPH.md). In short: `graph_service` (NetworkX over analyses, cases, decisions and consented citizen reports; owner-scoped, cached by data fingerprint), `copilot_service` (fast entity lookups plus a router to fixed parameterised queries; never builds SQL from the question; optional Gemini/Groq phrasing validated by `copilot_llm`), `help_bot` (public FAQ by TF-IDF), `POST /ingest/bulk` (CSV/JSON to one case, one job per row), `GET /cases/{id}/report.pdf`. Verified 2026-10-31: 144 backend tests pass (including PostgreSQL-backed flows against a throw-away database); the live Gemini/Groq calls were tested only with mocked HTTP.
+
 ## 3. Target module boundaries
 
 ```text

@@ -16,6 +16,8 @@ Satark Forensics is an AI-assisted, multilingual platform that helps investigato
 
 Each submission runs as a background job and produces a dossier: risk level, reasons by source and strength, extracted URLs/emails/phone numbers/payment handles, extracted text, language, model output, reputation status, limitations, and the original upload for comparison. Investigators sign in, see only their own cases, and administrators manage accounts and read an audit log.
 
+Beyond single items: QR codes in images and PDFs are decoded (never opened); email headers are checked for sender tricks (SPF/DKIM/DMARC shown as claims); live link checks are optional and off by default; a **no-login Check page** (`/check`) gives citizens a plain verdict in English, Hindi and Gujarati with a report helper (1930, cybercrime.gov.in), an awareness page and a help bot; analysts record decisions, group work into cases, ingest whole CSV/JSON datasets, see a **link graph** (2D and 3D) of reused links, numbers and handles, ask an **investigative copilot** questions in plain language, and download a case summary PDF. See [docs/COPILOT_AND_GRAPH.md](docs/COPILOT_AND_GRAPH.md).
+
 ```text
 sign in -> submit evidence -> job queued -> extract text and indicators -> classify
         -> rule-based risk fusion -> stored assessment -> dossier, history, audit trail
@@ -86,7 +88,7 @@ docs/       product, engineering, deployment and brand documentation
 
 ## Documentation
 
-[Documentation index](docs/README.md) · [Deployment guide](docs/DEPLOYMENT.md) · [Backend](docs/BACKEND.md) · [Frontend integration](docs/FRONTEND_INTEGRATION.md) · [Architecture](docs/ARCHITECTURE.md) · [ML training and status](docs/ML_TRAINING.md) · [Brand](docs/BRAND.md) · [Product requirements](docs/PRD.md)
+[Documentation index](docs/README.md) · [Deployment guide](docs/DEPLOYMENT.md) · [Backend](docs/BACKEND.md) · [Link graph and copilot](docs/COPILOT_AND_GRAPH.md) · [Data needed from the owner](docs/DATA_REQUIRED_FROM_OWNER.md) · [External evaluation](docs/EXTERNAL_EVALUATION.md) · [Frontend integration](docs/FRONTEND_INTEGRATION.md) · [Architecture](docs/ARCHITECTURE.md) · [ML training and status](docs/ML_TRAINING.md) · [Brand](docs/BRAND.md) · [Product requirements](docs/PRD.md)
 
 ## Limitations
 
