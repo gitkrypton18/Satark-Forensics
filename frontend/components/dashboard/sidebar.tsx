@@ -11,6 +11,7 @@ import {
   History,
   FolderOpen,
   Inbox,
+  Megaphone,
   GitFork,
   FileSpreadsheet,
   Users,
@@ -35,13 +36,14 @@ interface SidebarProps {
 
 const navItems: { id: Section; label: string; icon: React.ElementType; adminOnly?: boolean }[] = [
   { id: "dashboard", label: "Overview", icon: LayoutDashboard },
-  { id: "analyze", label: "Analyse Evidence", icon: ScanSearch },
-  { id: "history", label: "Case History", icon: History },
-  { id: "ingest-dataset", label: "Ingest Dataset", icon: FileSpreadsheet },
+  { id: "reports", label: "Citizen Reports", icon: Inbox, adminOnly: true },
+  { id: "advisories", label: "Public Alerts", icon: Megaphone, adminOnly: true },
+  { id: "analyze", label: "Check a Message", icon: ScanSearch },
+  { id: "history", label: "My Checks", icon: History },
+  { id: "ingest-dataset", label: "Bulk Check", icon: FileSpreadsheet },
   { id: "cases", label: "Cases", icon: FolderOpen },
   { id: "graph", label: "Link Graph", icon: GitFork },
-  { id: "reports", label: "Citizen Reports", icon: Inbox, adminOnly: true },
-  { id: "users", label: "Investigators", icon: Users, adminOnly: true },
+  { id: "users", label: "Office Staff", icon: Users, adminOnly: true },
   { id: "audit", label: "Audit Log", icon: ScrollText, adminOnly: true },
   { id: "settings", label: "Settings", icon: Settings },
 ];

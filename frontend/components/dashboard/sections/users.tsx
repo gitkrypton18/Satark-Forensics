@@ -62,7 +62,7 @@ export const UsersSection = React.memo(function UsersSection() {
   return (
     <div className="space-y-6">
       <div>
-        <h2 className="text-xl font-semibold text-foreground">Investigators</h2>
+        <h2 className="text-xl font-semibold text-foreground">Office Staff</h2>
         <p className="mt-1 text-sm text-muted-foreground">Create accounts and end access. Public sign-up is closed.</p>
       </div>
 

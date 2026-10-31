@@ -18,9 +18,9 @@ const jetBrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Satark Forensics: Phishing & Scam Intelligence",
+  title: "Satark: check, learn, report cyber fraud",
   description:
-    "Satark Forensics: an AI-assisted, multilingual platform that turns suspicious messages, URLs, emails, screenshots and calls into explainable, evidence-backed research assessments for investigators.",
+    "Satark helps citizens, students and office staff check a suspicious message, link or email, learn the warning signs of phishing and cyber fraud, and report an incident quickly, in English, Hindi and Gujarati.",
   
 };
 

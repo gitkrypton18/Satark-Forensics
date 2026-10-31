@@ -228,6 +228,7 @@ function ReportHelper({ result, lang }: { result: PublicCheck; lang: Lang }) {
           <div className="space-y-1 rounded-lg border border-primary/40 bg-primary/10 p-3" aria-live="polite">
             <p className="font-semibold text-primary">{ui("reportSent", lang)} <span className="font-mono text-base">{reference}</span></p>
             <p className="text-xs text-muted-foreground">{ui("notPolice", lang)}</p>
+            <Link href="/report" className="text-xs text-primary hover:underline">{ui("trackTitle", lang)} →</Link>
           </div>
         ) : (
           <div className="space-y-3 rounded-lg border border-border p-3">

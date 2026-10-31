@@ -175,8 +175,11 @@ Added 2026-10-31 (details in [COPILOT_AND_GRAPH.md](COPILOT_AND_GRAPH.md)):
 |---|---|
 | `/graph` | Link graph of analyses, cases and reused indicators; 2D SVG plus a 3D toggle (react-force-graph-3d); node details, hubs, proposed linked groups, "Build tree". |
 | `/ingest-dataset` | Upload CSV/JSON (max 200 rows, 2 MB); one job per row, grouped into a case; progress and summary. |
+| `/advisories` (admin) | Publish, hide and delete public alerts (English, optional Hindi/Gujarati). |
+| `/reports` (admin) | Citizen reports with status, notes, a 12-week trends card and CSV export. |
 | Copilot widget | Floating chat in the signed-in layout (`copilot-widget.tsx`); English/Hindi/Gujarati; cites records. |
-| `/check`, `/awareness` | Public no-login pages with the report helper and the FAQ help bot (`components/citizen/help-bot.tsx`). |
+| `/` | Citizen-first landing: Check, Learn, Report (no intro animation, no login). |
+| `/check`, `/awareness`, `/report` | Public no-login pages: check, learn (cards, quiz, staff checklist at `/awareness/staff`), report an incident and track it by reference. Office alerts show at the top of each. |
 | Case page | Case summary PDF download and a link to the case graph. |
 
 Not built: vector similarity search, a formal incident workflow, live-page analysis in the UI.

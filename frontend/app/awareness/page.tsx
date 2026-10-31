@@ -4,6 +4,8 @@ import { useState } from "react";
 import Link from "next/link";
 import { CitizenShell } from "@/components/citizen/shell";
 import { HelpBot } from "@/components/citizen/help-bot";
+import { Advisories } from "@/components/citizen/advisories";
+import { Quiz } from "@/components/citizen/quiz";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { SCAM_CARDS, cardAction, cardName, cardSigns, passwordReview, ui, uiList, type Lang } from "@/lib/citizen-content";
 import { cn } from "@/lib/utils";
@@ -41,6 +43,7 @@ export default function AwarenessPage() {
     <CitizenShell active="learn">
       {(lang) => (
         <>
+          <Advisories lang={lang} />
           <div>
             <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">{ui("awarenessTitle", lang)}</h1>
             <p className="mt-2 text-sm text-muted-foreground">{ui("awarenessSub", lang)}</p>
@@ -50,6 +53,10 @@ export default function AwarenessPage() {
             <CardHeader><CardTitle className="text-base">{ui("habitsTitle", lang)}</CardTitle></CardHeader>
             <CardContent><ol className="list-decimal space-y-2 pl-5 text-sm">{uiList("habits", lang).map((h) => <li key={h}>{h}</li>)}</ol></CardContent>
           </Card>
+
+          <Quiz lang={lang} />
+
+          <p className="text-sm"><Link href="/awareness/staff" className="text-primary hover:underline">{ui("kitTitle", lang)} →</Link></p>
 
           <div className="grid gap-4 md:grid-cols-2">
             {SCAM_CARDS.map((card) => (

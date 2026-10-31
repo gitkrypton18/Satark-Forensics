@@ -9,7 +9,7 @@ import { useAuth } from "@/lib/auth";
 
 import { AccountDialog } from "@/components/dashboard/account-dialog";
 
-export type Section = "dashboard" | "analyze" | "history" | "cases" | "ingest-dataset" | "graph" | "reports" | "users" | "audit" | "settings";
+export type Section = "dashboard" | "analyze" | "history" | "cases" | "ingest-dataset" | "graph" | "reports" | "advisories" | "users" | "audit" | "settings";
 
 interface HeaderProps {
   activeSection: Section;
@@ -19,13 +19,14 @@ interface HeaderProps {
 
 const sectionTitles: Record<Section, string> = {
   dashboard: "Overview",
-  analyze: "Analyse Evidence",
-  history: "Case History",
+  analyze: "Check a Message",
+  history: "My Checks",
   cases: "Cases",
   graph: "Link Graph",
-  "ingest-dataset": "Ingest Dataset",
+  "ingest-dataset": "Bulk Check",
   reports: "Citizen Reports",
-  users: "Investigators",
+  advisories: "Public Alerts",
+  users: "Office Staff",
   audit: "Audit Log",
   settings: "Settings",
 };

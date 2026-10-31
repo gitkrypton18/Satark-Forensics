@@ -6,18 +6,19 @@ import { ui } from "@/lib/citizen-content";
 import { LangSwitch, useLang } from "@/lib/use-lang";
 
 /** Page frame for the public (no sign-in) pages. Children receive the chosen language. */
-export function CitizenShell({ active, children }: { active: "check" | "learn"; children: (lang: ReturnType<typeof useLang>[0]) => React.ReactNode }) {
+export function CitizenShell({ active, children }: { active: "home" | "check" | "learn" | "report"; children: (lang: ReturnType<typeof useLang>[0]) => React.ReactNode }) {
   const [lang, setLang] = useLang();
   const tab = (on: boolean) =>
     `rounded-md px-3 py-1.5 text-sm transition-colors ${on ? "bg-primary/10 text-primary" : "text-muted-foreground hover:text-foreground"}`;
   return (
     <div className="min-h-screen bg-background text-foreground">
-      <header className="sticky top-0 z-30 border-b border-border bg-background/90 backdrop-blur">
+      <header className="sticky top-0 z-30 border-b border-border bg-background/90 backdrop-blur print:hidden">
         <div className="mx-auto flex max-w-4xl flex-wrap items-center justify-between gap-3 px-4 py-3">
           <Link href="/" aria-label="Satark Forensics home"><Lockup className="h-8" /></Link>
           <nav className="flex items-center gap-1" aria-label="Public">
             <Link href="/check" className={tab(active === "check")}>{ui("check2", lang)}</Link>
             <Link href="/awareness" className={tab(active === "learn")}>{ui("learn", lang)}</Link>
+            <Link href="/report" className={tab(active === "report")}>{ui("report", lang)}</Link>
             <Link href="/login" className="rounded-md px-3 py-1.5 text-sm text-muted-foreground hover:text-foreground">{ui("staff", lang)}</Link>
           </nav>
           <LangSwitch lang={lang} onChange={setLang} />

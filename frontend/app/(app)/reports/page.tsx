@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { ReportTrendsCard } from "@/components/dashboard/report-trends";
 import { useAuth } from "@/lib/auth";
 import { api, type CitizenReport, type ReportStatus } from "@/lib/api";
 import { cn, formatTime } from "@/lib/utils";
@@ -56,6 +57,7 @@ export default function ReportsPage() {
           Incident reports citizens chose to send, with their consent. These are not police complaints: forward serious cases to the cyber cell or 1930 / cybercrime.gov.in and record it here.
         </p>
       </div>
+      <ReportTrendsCard key={version} />
       <div className="flex flex-wrap gap-2">
         {(["all", ...STATUSES] as const).map((s) => (
           <button key={s} onClick={() => { setRows(null); setFilter(s); }} aria-pressed={filter === s}

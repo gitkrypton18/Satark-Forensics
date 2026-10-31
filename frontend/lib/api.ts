@@ -293,6 +293,45 @@ export interface CitizenReport extends Omit<ReportInput, "consent"> {
   updated_at: string;
 }
 
+export interface TrackedReport {
+  reference: string;
+  status: ReportStatus;
+  received_at: string;
+  updated_at: string;
+}
+
+export type AdvisorySeverity = "info" | "warning" | "urgent";
+export interface Advisory {
+  id: number;
+  created_at: string;
+  severity: AdvisorySeverity;
+  title: string;
+  body: string;
+  translations: Partial<Record<"hi" | "gu", { title: string; body: string }>>;
+  created_by?: string;
+  active?: boolean;
+}
+export interface AdvisoryInput {
+  severity: AdvisorySeverity;
+  title: string;
+  body: string;
+  hi?: { title: string; body: string };
+  gu?: { title: string; body: string };
+}
+
+export interface ReportTrends {
+  weeks: number;
+  total: number;
+  reports_with_a_loss_stated: number;
+  by_scam_type: { label: string; count: number }[];
+  by_channel: { label: string; count: number }[];
+  by_status: Partial<Record<ReportStatus, number>>;
+  weekly: { week: string; count: number }[];
+  average_hours_to_first_update: number | null;
+  updated_reports: number;
+  note: string;
+}
+
 export interface PublicUsage {
   reports_by_status?: Partial<Record<ReportStatus, number>>;
   days: number;
@@ -459,6 +498,13 @@ export const api = {
     return request<BulkResult>("/ingest/bulk", { method: "POST", body: form });
   },
   publicUsage: (days = 30) => request<PublicUsage>(`/stats/public-usage?days=${days}`),
+  trackReport: (reference: string) => request<TrackedReport>(`/public/report/${encodeURIComponent(reference.trim())}`),
+  publicAdvisories: () => request<Advisory[]>("/public/advisories"),
+  advisories: () => request<Advisory[]>("/advisories"),
+  createAdvisory: (input: AdvisoryInput) => request<{ id: number }>("/advisories", { method: "POST", json: input }),
+  setAdvisoryActive: (id: number, active: boolean) => request<{ id: number; active: boolean }>(`/advisories/${id}`, { method: "PATCH", json: { active } }),
+  deleteAdvisory: (id: number) => request<void>(`/advisories/${id}`, { method: "DELETE" }),
+  reportTrends: (weeks = 12) => request<ReportTrends>(`/stats/report-trends?weeks=${weeks}`),
 
   // --- administrator: audit trail
   audit: (limit = 100, actor?: string, action?: string) => {
