@@ -27,7 +27,10 @@ logger = logging.getLogger("sfic.copilot.llm")
 TIMEOUT = 45.0
 DEFAULT_MODELS = {
     "gemini": ["gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.0-flash"],
-    "groq": ["llama-3.3-70b-versatile", "llama-3.1-8b-instant", "openai/gpt-oss-20b"],
+    # Checked against Groq's live /models list and deprecation page on 2026-11-01: the Llama 3.x
+    # models are scheduled for shutdown and no longer listed; the gpt-oss pair are production
+    # models and are the replacement Groq itself names.
+    "groq": ["openai/gpt-oss-120b", "openai/gpt-oss-20b"],
 }
 GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
 GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"

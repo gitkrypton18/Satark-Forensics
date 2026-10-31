@@ -33,7 +33,9 @@ GROQ_API_KEY_1=<your Groq key>
 
 Then `docker compose up -d` (no rebuild needed). Open the copilot: the header says "AI rephrasing on" and answers show an "AI-phrased" tag when the model's reply passed validation. Optional model overrides: `GEMINI_MODELS`, `GROQ_MODELS` (comma-separated).
 
-**Verification status.** The AI layer is covered by tests that mock the HTTP calls (success, rate-limit rotation, rejected key, malformed JSON, timeout, invented numbers, safety claims, masked contact details). It has **not** been run against live Gemini or Groq, because no keys were available when it was built. Model names in the defaults may need updating to whatever your account offers.
+**Verification status.** The AI layer is covered by tests that mock the HTTP calls (success, rate-limit rotation, rejected key, malformed JSON, timeout, invented numbers, safety claims, masked contact details). On 2026-11-01 it was also run **live against Groq** with four keys: the copilot answered "Give me a summary" and "Are any analyses linked?" through the real API in `llm` mode (the reply passed the grounding check), at about 0.8 s per call. Gemini has not been run live (no Gemini key).
+
+**Groq model choice (checked 2026-11-01).** Groq's deprecation page lists `llama-3.3-70b-versatile` and `llama-3.1-8b-instant` for shutdown and the live `/models` endpoint no longer returns them. The default is now `openai/gpt-oss-120b`, with `openai/gpt-oss-20b` as the backup. Both are on Groq's *production* list (previews can be withdrawn at short notice), and Groq names them as the replacement for its retired models. Groq gives no fixed notice period (past notices ranged from 8 days to about 3 months), so re-check the deprecation page before each release; override with `GROQ_MODELS` without a code change.
 
 ## Endpoints (all under `/api/v1`, signed-in unless noted)
 
