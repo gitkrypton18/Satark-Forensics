@@ -6,7 +6,7 @@ non-expert: a plain level, the main reasons, and what to do.
 """
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from starlette.concurrency import run_in_threadpool
 
@@ -175,3 +175,142 @@ async def public_usage(days: int = 30, user: dict = Depends(current_user)) -> di
         return public_store.summary(max(1, min(days, 365)))
     except Exception as error:  # noqa: BLE001
         raise HTTPException(503, f"Statistics unavailable: {type(error).__name__}")
+
+
+# --- report tracking (public) -------------------------------------------------------------------
+
+@router.get("/public/report/{reference}", dependencies=[Depends(rate_limit)])
+async def track_report(reference: str) -> dict:
+    """Lets a citizen see the status of a report they sent. Status and dates only."""
+    if not settings.public_check_enabled:
+        raise HTTPException(404, "Not found")
+    try:
+        found = public_store.track_report(reference)
+    except Exception as error:  # noqa: BLE001
+        raise HTTPException(503, f"Tracking unavailable: {type(error).__name__}")
+    if found is None:
+        raise HTTPException(404, "No report found with that reference")
+    return found
+
+
+# --- advisories: the office warns the public ----------------------------------------------------
+
+class AdvisoryTranslation(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    title: str = Field(default="", max_length=public_store.ADVISORY_LIMITS["title"])
+    body: str = Field(default="", max_length=public_store.ADVISORY_LIMITS["body"])
+
+
+class AdvisoryIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    severity: Literal["info", "warning", "urgent"] = "info"
+    title: str = Field(min_length=3, max_length=public_store.ADVISORY_LIMITS["title"])
+    body: str = Field(min_length=10, max_length=public_store.ADVISORY_LIMITS["body"])
+    hi: AdvisoryTranslation | None = None
+    gu: AdvisoryTranslation | None = None
+
+
+class AdvisoryUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    active: bool
+
+
+def _admin(user: dict) -> None:
+    if user["role"] != "admin":
+        raise HTTPException(403, "Administrators only")
+
+
+@router.get("/public/advisories", dependencies=[Depends(rate_limit)])
+async def public_advisories() -> list[dict]:
+    """Active warnings from the office, newest first. Public: contains no personal data."""
+    if not settings.public_check_enabled:
+        raise HTTPException(404, "Not found")
+    try:
+        items = public_store.list_advisories(active_only=True, limit=10)
+    except Exception:  # noqa: BLE001
+        return []   # a warning banner must never break the page
+    return [{k: v for k, v in item.items() if k not in ("created_by", "active")} for item in items]
+
+
+@router.get("/advisories")
+async def list_advisories(user: dict = Depends(current_user)) -> list[dict]:
+    _admin(user)
+    try:
+        return public_store.list_advisories(active_only=False, limit=100)
+    except Exception as error:  # noqa: BLE001
+        raise HTTPException(503, f"Advisories unavailable: {type(error).__name__}")
+
+
+@router.post("/advisories", status_code=201)
+async def create_advisory(request: Request, user: dict = Depends(current_user)) -> dict:
+    _admin(user)
+    try:
+        body = AdvisoryIn.model_validate(await request.json())
+    except (ValidationError, ValueError) as error:
+        raise HTTPException(422, f"Invalid request: {type(error).__name__}")
+    translations = {lang: getattr(body, lang).model_dump() for lang in public_store.ADVISORY_LANGS if getattr(body, lang)}
+    try:
+        advisory_id = public_store.create_advisory(user["username"], body.severity, body.title, body.body, translations)
+    except Exception as error:  # noqa: BLE001
+        raise HTTPException(503, f"Could not save the advisory: {type(error).__name__}")
+    audit_store.record(user["username"], "advisory.create", {"advisory": advisory_id, "severity": body.severity}, client_ip(request))
+    return {"id": advisory_id}
+
+
+@router.patch("/advisories/{advisory_id}")
+async def update_advisory(advisory_id: int, request: Request, user: dict = Depends(current_user)) -> dict:
+    _admin(user)
+    try:
+        body = AdvisoryUpdate.model_validate(await request.json())
+    except (ValidationError, ValueError) as error:
+        raise HTTPException(422, f"Invalid request: {type(error).__name__}")
+    if not public_store.set_advisory_active(advisory_id, body.active):
+        raise HTTPException(404, "Advisory not found")
+    audit_store.record(user["username"], "advisory.update", {"advisory": advisory_id, "active": body.active}, client_ip(request))
+    return {"id": advisory_id, "active": body.active}
+
+
+@router.delete("/advisories/{advisory_id}", status_code=204)
+async def delete_advisory(advisory_id: int, request: Request, user: dict = Depends(current_user)) -> None:
+    _admin(user)
+    if not public_store.delete_advisory(advisory_id):
+        raise HTTPException(404, "Advisory not found")
+    audit_store.record(user["username"], "advisory.delete", {"advisory": advisory_id}, client_ip(request))
+
+
+# --- trends and export for the office -----------------------------------------------------------
+
+@router.get("/stats/report-trends")
+async def report_trends(weeks: int = 12, user: dict = Depends(current_user)) -> dict:
+    _admin(user)
+    try:
+        return public_store.report_trends(max(1, min(weeks, 52)))
+    except Exception as error:  # noqa: BLE001
+        raise HTTPException(503, f"Trends unavailable: {type(error).__name__}")
+
+
+@router.get("/reports/export.csv")
+async def export_reports(request: Request, user: dict = Depends(current_user)) -> Response:
+    """All reports as a spreadsheet for the district office. Contains contact details, so it is audited."""
+    _admin(user)
+    import csv
+    import io
+    try:
+        public_store.ensure_schema()
+        rows = public_store.list_reports(None, 5000)
+    except Exception as error:  # noqa: BLE001
+        raise HTTPException(503, f"Reports unavailable: {type(error).__name__}")
+    buffer = io.StringIO()
+    writer = csv.writer(buffer)
+    columns = ("reference", "created_at", "status", "kind", "risk_level", "scam_type", "channel", "incident_when", "amount_lost", "details", "indicators", "contact", "admin_note")
+
+    def safe(value) -> str:   # spreadsheet formula injection: neutralise cells that start like a formula
+        text = "; ".join(map(str, value)) if isinstance(value, list) else str(value if value is not None else "")
+        return "'" + text if text[:1] in ("=", "+", "-", "@", "\t", "\r") else text
+
+    writer.writerow(columns)
+    for row in rows:
+        writer.writerow([safe(row.get(c)) for c in columns])
+    audit_store.record(user["username"], "reports.export", {"rows": len(rows)}, client_ip(request))
+    return Response(buffer.getvalue(), media_type="text/csv; charset=utf-8",
+                    headers={"Content-Disposition": 'attachment; filename="satark-reports.csv"'})

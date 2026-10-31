@@ -262,3 +262,7 @@ Application flow: create Artifact and durable job -> return IDs -> worker preser
 Job states remain queued/running/completed/failed/cancelled. For partial component failures, persist per-component completion/availability and coverage rather than silently declaring all analysis complete. Retries must not duplicate evidence/results. Keep prior assessments when models change. Missing models should fail required readiness or explicitly disable optional capabilities, not trigger undisclosed online downloads or fabricated safe outputs.
 
 First acceptance path: a real message containing a URL is submitted, analyzed by selected saved bundles, persisted with evidence-backed reasons and versions, and retrieved after reload. Frontend/job state must reflect actual work. Add OCR/email adapters next, and speech only after gated-model access and runtime verification. No training is launched by evidence submission.
+
+## 2h. Report tracking, office alerts, trends (2026-11-01)
+
+Added to match PS000102 (see [PS_ALIGNMENT_AUDIT.md](PS_ALIGNMENT_AUDIT.md)). Public: `GET /public/report/{reference}` (status and dates only; unknown and malformed references both return 404), `GET /public/advisories` (active alerts, no author). Administrators: `GET/POST /advisories`, `PATCH/DELETE /advisories/{id}`, `GET /stats/report-trends?weeks=`, `GET /reports/export.csv` (audited; cells starting with `= + - @` are prefixed to stop spreadsheet formula injection). Table `advisories` is created with the other public tables. Tests: `backend/tests/test_office_postgres.py`.

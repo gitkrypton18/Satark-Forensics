@@ -46,6 +46,17 @@ CREATE TABLE IF NOT EXISTS citizen_reports (
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS citizen_reports_created_idx ON citizen_reports (created_at DESC);
+CREATE TABLE IF NOT EXISTS advisories (
+  id BIGSERIAL PRIMARY KEY,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  created_by TEXT NOT NULL DEFAULT '',
+  severity TEXT NOT NULL DEFAULT 'info' CHECK (severity IN ('info','warning','urgent')),
+  title TEXT NOT NULL,
+  body TEXT NOT NULL,
+  translations JSONB NOT NULL DEFAULT '{}'::jsonb,
+  active BOOLEAN NOT NULL DEFAULT TRUE
+);
+CREATE INDEX IF NOT EXISTS advisories_created_idx ON advisories (created_at DESC);
 """
 REPORT_STATUSES = ("new", "reviewing", "forwarded", "closed")
 LIMITS = {"incident_when": 100, "channel": 100, "amount_lost": 40, "details": 4000, "contact": 200, "admin_note": 2000}
@@ -145,3 +156,105 @@ def update_report(report_id: int, status: str | None, admin_note: str | None) ->
 def report_counts() -> dict:
     with connect() as connection:
         return dict(connection.execute("SELECT status,count(*) FROM citizen_reports GROUP BY status").fetchall())
+
+
+# --- report tracking ----------------------------------------------------------------------------
+
+def track_report(reference: str) -> dict | None:
+    """What a citizen may see about their own report: its status and dates. Never the officer's note, the contact
+    or the details. Unknown and malformed references both return None so callers cannot tell them apart."""
+    ref = (reference or "").strip().upper()
+    if not (4 <= len(ref) <= 20) or not ref.startswith("SK-"):
+        return None
+    ensure_schema()
+    with connect() as connection:
+        row = connection.execute("SELECT status,created_at,updated_at FROM citizen_reports WHERE reference=%s", (ref,)).fetchone()
+    if row is None:
+        return None
+    return {"reference": ref, "status": row[0], "received_at": row[1].isoformat(), "updated_at": row[2].isoformat()}
+
+
+# --- office advisories (warnings the office shows on the public pages) ---------------------------
+
+ADVISORY_SEVERITIES = ("info", "warning", "urgent")
+ADVISORY_LANGS = ("hi", "gu")
+ADVISORY_LIMITS = {"title": 120, "body": 1200}
+
+
+def _clean_translations(raw: dict | None) -> dict:
+    out: dict = {}
+    for lang in ADVISORY_LANGS:
+        item = (raw or {}).get(lang) or {}
+        title, body = str(item.get("title") or "").strip(), str(item.get("body") or "").strip()
+        if title and body:
+            out[lang] = {"title": title[:ADVISORY_LIMITS["title"]], "body": body[:ADVISORY_LIMITS["body"]]}
+    return out
+
+
+def create_advisory(author: str, severity: str, title: str, body: str, translations: dict | None = None) -> int:
+    import json
+    title, body = title.strip()[:ADVISORY_LIMITS["title"]], body.strip()[:ADVISORY_LIMITS["body"]]
+    if severity not in ADVISORY_SEVERITIES or not title or not body:
+        raise ValueError("severity, title and body are required")
+    ensure_schema()
+    with connect() as connection:
+        row = connection.execute(
+            "INSERT INTO advisories (created_by,severity,title,body,translations) VALUES (%s,%s,%s,%s,%s) RETURNING id",
+            (author[:64], severity, title, body, json.dumps(_clean_translations(translations)))).fetchone()
+    return row[0]
+
+
+def list_advisories(active_only: bool = True, limit: int = 20) -> list[dict]:
+    ensure_schema()
+    where = "WHERE active" if active_only else ""
+    with connect() as connection:
+        rows = connection.execute(
+            f"SELECT id,created_at,created_by,severity,title,body,translations,active FROM advisories {where} ORDER BY created_at DESC LIMIT %s",
+            (limit,)).fetchall()
+    keys = ("id", "created_at", "created_by", "severity", "title", "body", "translations", "active")
+    out = []
+    for row in rows:
+        item = dict(zip(keys, row))
+        item["created_at"] = item["created_at"].isoformat()
+        out.append(item)
+    return out
+
+
+def set_advisory_active(advisory_id: int, active: bool) -> bool:
+    ensure_schema()
+    with connect() as connection:
+        row = connection.execute("UPDATE advisories SET active=%s WHERE id=%s RETURNING id", (active, advisory_id)).fetchone()
+    return row is not None
+
+
+def delete_advisory(advisory_id: int) -> bool:
+    ensure_schema()
+    with connect() as connection:
+        row = connection.execute("DELETE FROM advisories WHERE id=%s RETURNING id", (advisory_id,)).fetchone()
+    return row is not None
+
+
+# --- trends for the office ----------------------------------------------------------------------
+
+def report_trends(weeks: int = 12) -> dict:
+    """Counts only, from the reports the public chose to send. No details, contacts or indicators."""
+    ensure_schema()
+    since = datetime.now(timezone.utc) - timedelta(weeks=weeks)
+    with connect() as connection:
+        def rows(sql):
+            return connection.execute(sql, (since,)).fetchall()
+        by_type = rows("SELECT COALESCE(scam_type,'Unclassified'),count(*) FROM citizen_reports WHERE created_at>=%s GROUP BY 1 ORDER BY 2 DESC LIMIT 10")
+        by_channel = rows("SELECT COALESCE(NULLIF(channel,''),'Not stated'),count(*) FROM citizen_reports WHERE created_at>=%s GROUP BY 1 ORDER BY 2 DESC LIMIT 10")
+        by_status = rows("SELECT status,count(*) FROM citizen_reports WHERE created_at>=%s GROUP BY 1")
+        weekly = rows("SELECT date_trunc('week',created_at)::date,count(*) FROM citizen_reports WHERE created_at>=%s GROUP BY 1 ORDER BY 1")
+        total = rows("SELECT count(*) FROM citizen_reports WHERE created_at>=%s")[0][0]
+        response = rows("SELECT avg(extract(epoch FROM (updated_at-created_at))/3600), count(*) FROM citizen_reports WHERE created_at>=%s AND status<>'new'")[0]
+        with_loss = rows("SELECT count(*) FROM citizen_reports WHERE created_at>=%s AND amount_lost ~ '[1-9]'")[0][0]
+    return {"weeks": weeks, "total": total, "reports_with_a_loss_stated": with_loss,
+            "by_scam_type": [{"label": a, "count": b} for a, b in by_type],
+            "by_channel": [{"label": a, "count": b} for a, b in by_channel],
+            "by_status": dict(by_status),
+            "weekly": [{"week": str(a), "count": b} for a, b in weekly],
+            "average_hours_to_first_update": round(float(response[0]), 1) if response[0] is not None else None,
+            "updated_reports": response[1],
+            "note": "Counts from reports citizens chose to send. Self-reported and not verified."}
