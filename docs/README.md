@@ -24,6 +24,9 @@ Existing product and engineering references:
 - [BACKEND.md](BACKEND.md): APIs, inference workers, persistence, and model loading.
 - [DATABASE_SCHEMA.md](DATABASE_SCHEMA.md): proposed schema and model provenance.
 - [FRONTEND_INTEGRATION.md](FRONTEND_INTEGRATION.md): job progress, results, and evidence presentation.
+- [COPILOT_AND_GRAPH.md](COPILOT_AND_GRAPH.md): link graph, investigative copilot, optional Gemini/Groq layer, dataset ingest, help bot; endpoints and key setup.
+- [EXTERNAL_EVALUATION.md](EXTERNAL_EVALUATION.md): measured results of the saved models on newly downloaded public datasets, with caveats.
+- [DATA_REQUIRED_FROM_OWNER.md](DATA_REQUIRED_FROM_OWNER.md): the real data still needed from the owner.
 - [BRAND.md](BRAND.md): logo assets, brand colours, usage rules and how the vector files are rebuilt from the supplied logo pack.
 - [DEPLOYMENT.md](DEPLOYMENT.md): Hostinger VPS (primary), AWS and free-tier deployment, environment variables, authentication design, backups. A living document; update it with each deployment-relevant change.
 

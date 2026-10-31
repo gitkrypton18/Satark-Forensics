@@ -95,8 +95,8 @@ docs/       product, engineering, deployment and brand documentation
 These are known and documented, not hidden:
 
 - **Model quality is research-grade.** The URL model has a benign false-positive rate near 10%; legitimate OTP and bank warnings can be flagged; the transcript model was tested on only 9 benign examples; natural Gujarati and real scam-call audio have no independent benchmark. The registry states `production_quality_claim: false`.
-- **No live checks.** Pages are not opened and DNS, TLS and email authentication (SPF/DKIM/DMARC) are not verified; no QR-code extraction.
-- **Not yet built:** incidents, campaigns, similarity search and an investigator copilot (planned in the product documents, not implemented).
+- **Live checks are opt-in and off by default.** Pages are not opened unless the operator enables it and the user opts in; SPF and DMARC are shown as claims, not verified. QR codes in images and PDFs are decoded but never opened.
+- **Copilot and graph limits.** The investigative copilot answers from fixed queries; its optional Gemini/Groq phrasing layer is off by default and untested against live providers. Linked groups ("campaigns") are proposals for an analyst to confirm. Not built: vector similarity search and a formal incident workflow (cases are the grouping unit).
 - **Single instance.** One backend process; login lockout and job dispatch are per process.
 
 ## License

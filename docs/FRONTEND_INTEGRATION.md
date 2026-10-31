@@ -169,7 +169,17 @@ Flow and routes:
 
 API access: the browser calls same-origin `/api/v1/...` (proxied by `next.config.ts` to `APP_BACKEND_URL`, a build-time value). Authentication is the session cookie described above; a `401` clears the UI state and returns to `/login`.
 
-Not built (no backend support yet, so no placeholder screens): incidents, campaigns, entity search, reports/PDF export, the copilot, QR and live-page analysis.
+Added 2026-10-31 (details in [COPILOT_AND_GRAPH.md](COPILOT_AND_GRAPH.md)):
+
+| Route / component | What it does |
+|---|---|
+| `/graph` | Link graph of analyses, cases and reused indicators; 2D SVG plus a 3D toggle (react-force-graph-3d); node details, hubs, proposed linked groups, "Build tree". |
+| `/ingest-dataset` | Upload CSV/JSON (max 200 rows, 2 MB); one job per row, grouped into a case; progress and summary. |
+| Copilot widget | Floating chat in the signed-in layout (`copilot-widget.tsx`); English/Hindi/Gujarati; cites records. |
+| `/check`, `/awareness` | Public no-login pages with the report helper and the FAQ help bot (`components/citizen/help-bot.tsx`). |
+| Case page | Case summary PDF download and a link to the case graph. |
+
+Not built: vector similarity search, a formal incident workflow, live-page analysis in the UI.
 
 ### Branding (2026-10-31)
 
