@@ -4,10 +4,10 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from starlette.concurrency import run_in_threadpool
 
-from app.api.deps import current_user
+from app.api.deps import client_ip, current_user
 from app.core.config import settings
 from app.core.ratelimit import rate_limit
-from app.services import analysis_service, ml_service
+from app.services import analysis_service, audit_store, ml_service
 from app.services.file_ingestion import (
     UploadRejected, read_limited, reject_oversized_request, stored_upload,
 )
@@ -33,8 +33,9 @@ def _run(request: dict) -> dict:
         raise HTTPException(502, f"Analysis component failed: {type(error).__name__}")
 
 
-@router.post("/analyze", dependencies=[Depends(current_user), Depends(rate_limit)])
-async def analyze(request: Request) -> dict:
+@router.post("/analyze", dependencies=[Depends(rate_limit)])
+async def analyze(request: Request, user: dict = Depends(current_user)) -> dict:
+    audit_store.record(user["username"], "analyze.sync", {}, client_ip(request))
     try:
         reject_oversized_request(request)
         if request.headers.get("content-type", "").startswith("multipart/form-data"):

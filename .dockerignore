@@ -1,0 +1,19 @@
+# Context for backend/Dockerfile (repository root). Keep the image small and free of local state.
+.git
+.github
+**/__pycache__
+**/*.pyc
+**/.pytest_cache
+.env
+.env.*
+!.env.example
+frontend
+docs
+tools
+tests
+backend/tests
+backend/.pytest_cache
+ml/tests
+ml/notebooks
+ml/.pytest_cache
+data/local

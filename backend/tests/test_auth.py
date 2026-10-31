@@ -1,3 +1,4 @@
+from pathlib import Path
 import time
 from datetime import datetime, timezone
 from uuid import uuid4
@@ -8,7 +9,7 @@ from fastapi.testclient import TestClient
 from app.api.deps import current_user
 from app.core.config import settings
 from app.main import app
-from app.services import auth_service, auth_store, job_store
+from app.services import audit_store, auth_service, auth_store, job_store
 
 client = TestClient(app)
 PASSWORD = "correct horse battery"
@@ -58,7 +59,9 @@ def users(monkeypatch):
     monkeypatch.setattr(auth_store, "set_disabled", memory.set_disabled)
     monkeypatch.setattr(auth_store, "list_users", lambda: [dict(r) for r in memory.rows.values()])
     monkeypatch.setattr(settings, "auth_secret", "x" * 40)
-    return memory
+    client.cookies.clear()
+    yield memory
+    client.cookies.clear()
 
 
 def register(name, password=PASSWORD):
@@ -111,6 +114,12 @@ def test_production_requires_a_strong_secret(monkeypatch):
     monkeypatch.setattr(settings, "auth_secret", "short")
     with pytest.raises(RuntimeError):
         auth_service.validate_config()
+
+
+def test_production_hashing_cost_is_not_weakened():
+    """The test suite lowers the iteration count for speed; the shipped value must stay high."""
+    source = (Path(__file__).parents[1] / "app/services/auth_service.py").read_text(encoding="utf-8")
+    assert "_ITERATIONS = 210_000" in source
 
 
 # --- routes ------------------------------------------------------------------
@@ -208,6 +217,94 @@ def test_users_only_see_their_own_jobs(users, monkeypatch):
     assert client.get(f"/api/v1/jobs/{job_id}", headers=bearer(ana)).status_code == 200
     assert client.get(f"/api/v1/jobs/{job_id}", headers=bearer(ben)).status_code == 404
     assert client.get(f"/api/v1/jobs/{job_id}", headers=bearer(admin)).status_code == 200
+
+
+# --- session cookie, CSRF header, logout, audit ------------------------------------
+
+def test_login_sets_a_http_only_same_site_cookie(users):
+    response = register("owner")
+    cookie = response.headers["set-cookie"].lower()
+    assert f"{settings.cookie_name}=" in cookie
+    assert "httponly" in cookie and "samesite=strict" in cookie and "path=/" in cookie
+    assert "max-age=" in cookie
+
+
+def test_cookie_secure_flag_follows_the_setting(users, monkeypatch):
+    monkeypatch.setattr(settings, "cookie_secure", True)
+    assert "secure" in register("owner").headers["set-cookie"].lower().split("; ")
+
+
+def test_cookie_session_works_for_reads_without_any_header(users):
+    register("owner")  # the cookie jar now holds the session; no Authorization header is sent
+    assert client.get("/api/v1/auth/me").json() == {"username": "owner", "role": "admin"}
+
+
+def test_cookie_session_needs_the_csrf_header_for_state_changes(users):
+    register("owner")
+    body = {"current_password": PASSWORD, "new_password": "a brand new password"}
+    assert client.post("/api/v1/auth/change-password", json=body).status_code == 403
+    assert client.post("/api/v1/auth/change-password", json=body, headers={"X-Satark-CSRF": "1"}).status_code == 200
+
+
+def test_bearer_clients_are_not_subject_to_the_csrf_header(users):
+    token = register("owner").json()["access_token"]
+    client.cookies.clear()
+    body = {"current_password": PASSWORD, "new_password": "a brand new password"}
+    r = client.post("/api/v1/auth/change-password", json=body, headers={"Authorization": f"Bearer {token}"})
+    assert r.status_code == 200
+
+
+def test_logout_clears_the_cookie_and_ends_the_browser_session(users):
+    register("owner")
+    assert client.get("/api/v1/auth/me").status_code == 200
+    out = client.post("/api/v1/auth/logout")
+    assert out.status_code == 204 and "max-age=0" in out.headers["set-cookie"].lower()
+    assert client.get("/api/v1/auth/me").status_code == 401
+
+
+def test_logout_works_even_when_the_session_is_already_invalid(users):
+    client.cookies.set(settings.cookie_name, "expired.or.bogus")
+    assert client.post("/api/v1/auth/logout").status_code == 204
+
+
+def test_password_change_replaces_the_cookie_and_old_cookies_stop_working(users):
+    old = register("owner")
+    old_cookie = client.cookies.get(settings.cookie_name)
+    client.post("/api/v1/auth/change-password", headers={"X-Satark-CSRF": "1"},
+                json={"current_password": PASSWORD, "new_password": "a brand new password"})
+    assert client.cookies.get(settings.cookie_name) != old_cookie
+    assert client.get("/api/v1/auth/me").status_code == 200  # the fresh cookie works
+    client.cookies.clear()
+    client.cookies.set(settings.cookie_name, old_cookie)
+    assert client.get("/api/v1/auth/me").status_code == 401  # the old one is revoked
+
+
+def test_security_relevant_actions_are_audited(users, audit_events):
+    register("owner")
+    login("nobody")
+    login("owner")
+    client.post("/api/v1/auth/users", headers={"X-Satark-CSRF": "1"},
+                json={"username": "ana", "password": PASSWORD})
+    client.post("/api/v1/auth/users/ana/disable", headers={"X-Satark-CSRF": "1"})
+    actions = [(actor, action) for actor, action, _ in audit_events]
+    assert ("owner", "auth.register") in actions
+    assert (None, "auth.login_failed") in actions
+    assert ("owner", "auth.login") in actions
+    assert ("owner", "user.create") in actions and ("owner", "user.disable") in actions
+    failed = next(detail for actor, action, detail in audit_events if action == "auth.login_failed")
+    assert failed["username"] == "nobody" and "password" not in str(failed)  # never log the password
+
+
+def test_only_administrators_can_read_the_audit_log(users, monkeypatch):
+    admin = register("owner")
+    client.post("/api/v1/auth/users", headers={"X-Satark-CSRF": "1"}, json={"username": "ana", "password": PASSWORD})
+    monkeypatch.setattr(audit_store, "ensure_schema", lambda: None)
+    monkeypatch.setattr(audit_store, "query", lambda limit, actor, action: [{"action": "auth.login", "limit": limit}])
+    client.cookies.clear()
+    assert client.get("/api/v1/audit").status_code == 401
+    assert client.get("/api/v1/audit", headers=bearer(admin)).json() == [{"action": "auth.login", "limit": 100}]
+    analyst = login("ana")
+    assert client.get("/api/v1/audit", headers=bearer(analyst)).status_code == 403
 
 
 # --- real PostgreSQL (opt-in) ------------------------------------------------

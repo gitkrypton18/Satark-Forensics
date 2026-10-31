@@ -1,0 +1,12 @@
+# Normalise to LF in the repository and in working copies on every OS. The saved models pin the
+# SHA-256 of files under ml/src, so a Windows checkout must never rewrite their line endings.
+* text=auto eol=lf
+
+# Binary assets: never touch their bytes.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.ico binary
+*.zip binary
+*.joblib binary
+*.parquet binary

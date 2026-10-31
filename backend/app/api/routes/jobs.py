@@ -1,13 +1,15 @@
+from pathlib import Path
 from typing import Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from app.core.config import settings
-from app.api.deps import current_user
+from app.api.deps import client_ip, current_user
 from app.core.ratelimit import rate_limit
-from app.services import job_runner, job_store
+from app.services import audit_store, job_runner, job_store
 from app.services.file_ingestion import (
     UploadRejected, read_limited, reject_oversized_request, save_durable,
 )
@@ -21,9 +23,23 @@ class JobTextRequest(BaseModel):
     text: str = Field(min_length=1)
 
 
+# Stored evidence is only ever served back as one of these types. Images and audio preview inline;
+# documents are downloads. The type comes from the validated extension, never from the request.
+EVIDENCE_TYPES = {
+    ".png": ("image/png", True), ".jpg": ("image/jpeg", True), ".jpeg": ("image/jpeg", True),
+    ".wav": ("audio/wav", True), ".mp3": ("audio/mpeg", True),
+    ".pdf": ("application/pdf", False), ".eml": ("message/rfc822", False),
+}
+
+
 def _public(job: dict) -> dict:
-    """Never echo the stored request (it may hold evidence text or a server path)."""
-    return {key: str(value) if key == "id" else value for key, value in job.items() if key != "request"}
+    """Never echo the stored request (it may hold evidence text or a server path). A file job instead
+    gets a small `evidence` descriptor pointing at the access-controlled evidence route."""
+    visible = {key: str(value) if key == "id" else value for key, value in job.items() if key != "request"}
+    request = job.get("request") or {}
+    if request.get("path"):
+        visible["evidence"] = {"kind": request.get("kind"), "url": f"/api/v1/jobs/{job['id']}/evidence"}
+    return visible
 
 
 def _unavailable(error: Exception) -> HTTPException:
@@ -54,6 +70,8 @@ async def create_job(request: Request, user: dict = Depends(current_user),
     try:
         job_store.ensure_schema()
         job_id, created = job_store.create(payload, idempotency_key, user["username"])
+        audit_store.record(user["username"], "job.submit",
+                           {"job": str(job_id), "kind": payload["kind"], "repeat": not created}, client_ip(request))
         if created:
             job_runner.submit(job_id, payload)
             status = "queued"
@@ -84,3 +102,28 @@ async def get_job(job_id: UUID, user: dict = Depends(current_user)) -> dict:
     if job is None or (job["owner"] != user["username"] and user["role"] != "admin"):
         raise HTTPException(404, "Analysis job not found")  # same answer for "not yours"
     return _public(job)
+
+
+@router.get("/jobs/{job_id}/evidence")
+async def get_evidence(job_id: UUID, request: Request, user: dict = Depends(current_user)):
+    """The original uploaded file for a job, for its owner and administrators only."""
+    try:
+        job = job_store.get(job_id)
+    except Exception as error:
+        raise _unavailable(error)
+    if job is None or (job["owner"] != user["username"] and user["role"] != "admin"):
+        raise HTTPException(404, "Analysis job not found")
+    recorded = (job["request"] or {}).get("path")
+    root = Path(settings.upload_dir).resolve()
+    path = Path(recorded).resolve() if recorded else None
+    media = EVIDENCE_TYPES.get(path.suffix.lower()) if path else None
+    if path is None or media is None or not path.is_relative_to(root) or not path.is_file():
+        raise HTTPException(404, "No stored evidence for this job")
+    audit_store.record(user["username"], "evidence.view", {"job": str(job_id)}, client_ip(request))
+    content_type, inline = media
+    return FileResponse(
+        path, media_type=content_type, filename=f"evidence{path.suffix.lower()}",
+        content_disposition_type="inline" if inline else "attachment",
+        headers={"X-Content-Type-Options": "nosniff", "Content-Security-Policy": "default-src 'none'; sandbox",
+                 "Cache-Control": "private, no-store"},
+    )
