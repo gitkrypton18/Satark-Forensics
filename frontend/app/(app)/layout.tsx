@@ -11,6 +11,9 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   const router = useRouter()
   const pathname = usePathname()
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
+  // The drawer closes whenever the route changes; keyed on the pathname it was opened for.
+  const [openFor, setOpenFor] = useState<string | null>(null)
+  const mobileOpen = openFor === pathname
 
   const activeSection = (pathname.split("/")[1] || "dashboard") as Section
 
@@ -18,11 +21,18 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     if (ready && !user) router.replace("/login")
   }, [ready, user, router])
 
+  useEffect(() => {
+    if (!mobileOpen) return
+    const onKey = (event: KeyboardEvent) => event.key === "Escape" && setOpenFor(null)
+    window.addEventListener("keydown", onKey)
+    return () => window.removeEventListener("keydown", onKey)
+  }, [mobileOpen])
+
   if (!ready || !user) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-background">
+      <div className="min-h-screen flex items-center justify-center bg-background" role="status" aria-live="polite">
         <div className="flex flex-col items-center gap-3">
-          <div className="w-8 h-8 rounded-full border-2 border-primary/30 border-t-emerald-500 animate-spin" />
+          <div className="w-8 h-8 rounded-full border-2 border-primary/30 border-t-primary animate-spin" />
           <p className="text-sm text-muted-foreground font-mono animate-pulse">AUTHENTICATING...</p>
         </div>
       </div>
@@ -31,20 +41,30 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="flex min-h-screen bg-background">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[60] focus:rounded-lg focus:bg-primary focus:px-4 focus:py-2 focus:text-primary-foreground"
+      >
+        Skip to content
+      </a>
       <Sidebar
         activeSection={activeSection}
         onSectionChange={(section) => router.push(`/${section}`)}
         collapsed={sidebarCollapsed}
         onCollapsedChange={setSidebarCollapsed}
+        mobileOpen={mobileOpen}
+        onMobileClose={() => setOpenFor(null)}
         isAdmin={user.role === "admin"}
       />
       <div
-        className={`flex-1 flex flex-col h-screen overflow-hidden transition-all duration-300 ease-out ${
-          sidebarCollapsed ? "ml-[72px]" : "ml-[260px]"
+        className={`flex-1 min-w-0 flex flex-col h-screen overflow-hidden transition-[margin] duration-300 ease-out ${
+          sidebarCollapsed ? "lg:ml-[72px]" : "lg:ml-[260px]"
         }`}
       >
-        <Header activeSection={activeSection} />
-        <main className="flex-1 p-6 overflow-auto relative">{children}</main>
+        <Header activeSection={activeSection} onMenu={() => setOpenFor(pathname)} />
+        <main id="main-content" tabIndex={-1} className="flex-1 p-4 sm:p-6 overflow-auto relative outline-none">
+          {children}
+        </main>
       </div>
     </div>
   )

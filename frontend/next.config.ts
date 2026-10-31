@@ -10,6 +10,8 @@ const backend = (process.env.APP_BACKEND_URL ?? "http://127.0.0.1:8000").replace
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
+  // Self-contained server output for the Docker image (npm run start still works locally).
+  output: "standalone",
 
   async headers() {
     return [

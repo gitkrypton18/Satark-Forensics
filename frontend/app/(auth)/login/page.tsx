@@ -78,7 +78,7 @@ export default function LoginPage() {
             )}
             <div className="relative">
               <UserIcon className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-              <input
+              <input aria-label="Username"
                 type="text"
                 autoComplete="username"
                 placeholder="Username"
@@ -89,7 +89,7 @@ export default function LoginPage() {
             </div>
             <div className="relative">
               <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-              <input
+              <input aria-label="Password"
                 type="password"
                 autoComplete="current-password"
                 placeholder="Password"

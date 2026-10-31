@@ -153,6 +153,7 @@ export const AnalyzeSection = React.memo(function AnalyzeSection() {
           </CardHeader>
           <CardContent>
             <Textarea
+              aria-label={`Evidence to analyse: ${active.label}`}
               rows={9}
               value={text}
               onChange={(e) => { setText(e.target.value); attemptKey.current = null; }}

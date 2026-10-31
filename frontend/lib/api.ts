@@ -1,10 +1,13 @@
 /**
  * Satark API client.
  *
- * Requests go to a same-origin `/api/v1` path that Next.js proxies to the FastAPI
- * backend (see next.config.ts), so the browser never needs CORS or a baked-in
- * backend URL. Set NEXT_PUBLIC_API_BASE_URL only to call a backend directly.
- * The bearer token is attached to every call; a 401 clears the session.
+ * Requests go to a same-origin `/api/v1` path that Next.js proxies to the FastAPI backend (see
+ * next.config.ts), so the browser needs no CORS and no baked-in backend URL.
+ *
+ * Authentication is an HTTP-only, same-site session cookie set by the server: this code never sees
+ * or stores the token, so a script injected into the page cannot steal it. Because the browser sends
+ * the cookie automatically, every state-changing request also carries a custom header that a
+ * cross-site page cannot add.
  */
 
 export type RiskLevel = "high" | "medium" | "low" | "insufficient_evidence";
@@ -76,6 +79,17 @@ export interface Job {
   started_at: string | null;
   finished_at: string | null;
   result: AnalysisResult | null;
+  /** Present for file jobs: the original upload, served only to its owner and administrators. */
+  evidence?: { kind: string; url: string };
+}
+
+export interface AuditEntry {
+  id: number;
+  at: string;
+  actor: string | null;
+  action: string;
+  detail: Record<string, unknown>;
+  ip: string | null;
 }
 
 export interface JobSummary {
@@ -100,16 +114,13 @@ export class ApiError extends Error {
   }
 }
 
-const TOKEN_KEY = "backend_token";
-
 function base(): string {
   return (process.env.NEXT_PUBLIC_API_BASE_URL || "/api/v1").replace(/\/+$/, "");
 }
 
-function token(): string | null {
-  if (typeof window === "undefined") return null;
-  return window.localStorage.getItem(TOKEN_KEY);
-}
+/** Calls whose 401 is an expected answer (not signed in / wrong password), not a lost session. */
+const EXPECTED_401 = new Set(["/auth/login", "/auth/register", "/auth/me", "/auth/logout"]);
+const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 
 const STATUS_TEXT: Record<number, string> = {
   401: "Your session has ended. Please sign in again.",
@@ -122,18 +133,18 @@ const STATUS_TEXT: Record<number, string> = {
   503: "The service is not ready. Try again shortly.",
 };
 
-async function request<T>(path: string, init: RequestInit & { json?: unknown; auth?: boolean } = {}): Promise<T> {
-  const { json, auth = true, headers, ...rest } = init;
+async function request<T>(path: string, init: RequestInit & { json?: unknown } = {}): Promise<T> {
+  const { json, headers, ...rest } = init;
   const merged = new Headers(headers);
   merged.set("Accept", "application/json");
   if (json !== undefined) merged.set("Content-Type", "application/json");
-  const bearer = auth ? token() : null;
-  if (bearer) merged.set("Authorization", `Bearer ${bearer}`);
+  if (!SAFE_METHODS.has((rest.method ?? "GET").toUpperCase())) merged.set("X-Satark-CSRF", "1");
 
   let response: Response;
   try {
     response = await fetch(`${base()}${path}`, {
       ...rest,
+      credentials: "same-origin",
       headers: merged,
       body: json !== undefined ? JSON.stringify(json) : rest.body,
     });
@@ -150,8 +161,8 @@ async function request<T>(path: string, init: RequestInit & { json?: unknown; au
     } catch {
       /* non-JSON error body */
     }
-    // A 401 on a signed-in call means the token ended; the login call itself reports bad credentials.
-    if (response.status === 401 && auth && bearer && typeof window !== "undefined") {
+    // A 401 on an ordinary call means the session ended (expired, signed out elsewhere, or revoked).
+    if (response.status === 401 && !EXPECTED_401.has(path) && typeof window !== "undefined") {
       window.dispatchEvent(new Event("api:401"));
     }
     throw new ApiError(response.status, detail || STATUS_TEXT[response.status] || `Request failed (${response.status}).`);
@@ -160,21 +171,20 @@ async function request<T>(path: string, init: RequestInit & { json?: unknown; au
   return response.json() as Promise<T>;
 }
 
-interface TokenResponse {
-  access_token: string;
+interface SessionResponse {
   user: AuthUser;
 }
 
 export const api = {
   // --- authentication
   login: (username: string, password: string) =>
-    request<TokenResponse>("/auth/login", { method: "POST", json: { username, password }, auth: false }),
+    request<SessionResponse>("/auth/login", { method: "POST", json: { username, password } }),
   register: (username: string, password: string) =>
-    request<TokenResponse>("/auth/register", { method: "POST", json: { username, password }, auth: false }),
+    request<SessionResponse>("/auth/register", { method: "POST", json: { username, password } }),
   me: async () => ({ user: await request<AuthUser>("/auth/me") }),
   logout: () => request<void>("/auth/logout", { method: "POST" }),
   changePassword: (current_password: string, new_password: string) =>
-    request<TokenResponse>("/auth/change-password", { method: "POST", json: { current_password, new_password } }),
+    request<SessionResponse>("/auth/change-password", { method: "POST", json: { current_password, new_password } }),
 
   // --- administrator
   listUsers: () => request<ManagedUser[]>("/auth/users"),
@@ -196,6 +206,14 @@ export const api = {
   },
   job: (id: string, signal?: AbortSignal) => request<Job>(`/jobs/${id}`, { signal }),
   jobs: (limit = 50) => request<JobSummary[]>(`/jobs?limit=${limit}`),
+
+  // --- administrator: audit trail
+  audit: (limit = 100, actor?: string, action?: string) => {
+    const query = new URLSearchParams({ limit: String(limit) });
+    if (actor) query.set("actor", actor);
+    if (action) query.set("action", action);
+    return request<AuditEntry[]>(`/audit?${query}`);
+  },
 };
 
 export interface Health {

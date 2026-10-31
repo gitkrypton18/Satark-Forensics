@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { Loader2, RefreshCw, ScanSearch } from "lucide-react";
+import { ChevronRight, Loader2, RefreshCw, ScanSearch } from "lucide-react";
 import { toast } from "sonner";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -110,7 +110,29 @@ export const HistorySection = React.memo(function HistorySection() {
               )}
             </div>
           ) : (
-            <Table>
+            <>
+            {/* Phones: one tappable card per assessment (a six-column table does not fit). */}
+            <ul className="divide-y divide-border sm:hidden">
+              {shown.map((job) => (
+                <li key={job.id}>
+                  <Link href={`/history/${job.id}`} className="flex items-center justify-between gap-3 px-4 py-3 active:bg-secondary/60">
+                    <span className="min-w-0 space-y-1.5">
+                      <span className="flex items-center gap-2">
+                        <Badge variant="outline">{KIND_LABEL[job.kind ?? ""] ?? job.kind ?? "—"}</Badge>
+                        <span className={cn("font-mono text-[10px] uppercase tracking-wider", STATUS_STYLE[job.status])}>{job.status}</span>
+                      </span>
+                      <span className="block font-mono text-xs text-muted-foreground">{formatTime(job.created_at)}</span>
+                    </span>
+                    <span className="flex shrink-0 items-center gap-2">
+                      <RiskBadge level={job.risk_level} finished={job.status !== "queued" && job.status !== "running"} />
+                      <ChevronRight className="size-4 text-muted-foreground" aria-hidden="true" />
+                      <span className="sr-only">Open assessment</span>
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+            <Table className="hidden sm:table">
               <TableHeader>
                 <TableRow>
                   <TableHead>Submitted</TableHead>
@@ -136,6 +158,7 @@ export const HistorySection = React.memo(function HistorySection() {
                 ))}
               </TableBody>
             </Table>
+            </>
           )}
         </CardContent>
       </Card>

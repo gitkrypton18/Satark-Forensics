@@ -8,7 +8,7 @@
  */
 import React from "react";
 import {
-  AlertTriangle, CheckCircle2, FileSearch, Fingerprint, Globe2, Info, Languages, ListChecks, ShieldAlert, ShieldQuestion, Sparkles, Radar,
+  AlertTriangle, CheckCircle2, Download, FileSearch, Fingerprint, Globe2, Info, Languages, ListChecks, ShieldAlert, ShieldQuestion, Sparkles, Radar,
 } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -35,6 +35,40 @@ const STRENGTH: Record<Signal["strength"], string> = {
   moderate: "border-amber-500/40 text-amber-400",
   weak: "border-sky-500/40 text-sky-400",
 };
+
+/** The investigator's original upload, so the extracted text can be checked against what was submitted. */
+function EvidencePreview({ evidence }: { evidence: NonNullable<Job["evidence"]> }) {
+  const label: Record<string, string> = { image: "Screenshot", audio: "Call recording", pdf: "PDF document", email_file: "Email file" };
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2 text-base"><FileSearch className="size-4 text-primary" aria-hidden="true" /> Original evidence</CardTitle>
+        <CardDescription>
+          {label[evidence.kind] ?? "Uploaded file"} exactly as submitted. Only you and administrators can open it; each view is recorded in the audit log.
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        {evidence.kind === "image" ? (
+          <a href={evidence.url} target="_blank" rel="noopener noreferrer" aria-label="Open the original screenshot in a new tab">
+            {/* A plain <img>: the picture needs this browser's session cookie, which the Next.js image optimiser would not forward. */}
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={evidence.url} alt="The uploaded screenshot" className="max-h-72 w-auto rounded-lg border border-border bg-black/40" />
+          </a>
+        ) : evidence.kind === "audio" ? (
+          <audio controls preload="none" src={evidence.url} className="w-full" aria-label="The uploaded call recording" />
+        ) : (
+          <a
+            href={evidence.url}
+            download
+            className="inline-flex items-center gap-2 rounded-lg border border-border px-3 py-2 text-sm text-foreground transition-colors hover:bg-secondary/60"
+          >
+            <Download className="size-4" aria-hidden="true" /> Download the original file
+          </a>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
 
 const KIND_LABEL: Record<string, string> = {
   message: "Message", url: "URL", email: "Email", transcript: "Call transcript",
@@ -175,6 +209,8 @@ export function ResultDossier({ job }: { job: Job }) {
         </Card>
       </div>
 
+      {job.evidence && <EvidencePreview evidence={job.evidence} />}
+
       {/* Extracted text for uploaded files */}
       {result.media && (
         <Card>
@@ -208,6 +244,7 @@ export function ResultDossier({ job }: { job: Job }) {
                 <span className="font-mono text-xs text-muted-foreground">{row.label} · {(row.score * 100).toFixed(1)}%</span>
               </div>
               <Progress value={row.score * 100} className="h-1.5" />
+              {row.version && <p className="font-mono text-[10px] text-muted-foreground/70">model {row.version}</p>}
             </div>
           ))}
         </CardContent>

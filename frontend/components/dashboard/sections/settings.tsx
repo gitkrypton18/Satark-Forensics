@@ -32,9 +32,8 @@ export const SettingsSection = React.memo(function SettingsSection() {
     if (next !== confirm) { toast.error("The new password and its confirmation do not match."); return; }
     setSaving(true);
     try {
-      const res = await api.changePassword(current, next);
-      // The server ended every older session; keep this one by storing the fresh token.
-      window.localStorage.setItem("backend_token", res.access_token);
+      // The server ends every older session and replaces this browser's cookie with a fresh one.
+      await api.changePassword(current, next);
       toast.success("Password updated. Other devices have been signed out.");
       setCurrent(""); setNext(""); setConfirm("");
     } catch (e) {

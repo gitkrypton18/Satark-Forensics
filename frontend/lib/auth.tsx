@@ -1,13 +1,9 @@
 "use client";
 
 /**
- * Backend auth state (client-side session management).
- *
- * The FastAPI backend issues a signed Bearer token; it is stored in
- * localStorage and attached to every API call by the client in lib/api.ts.
- * A per-request check is intentionally skipped here (the backend is the
- * source of truth) — this provider only keeps the UI in sync and handles
- * redirects on 401s.
+ * Session state. The session itself is an HTTP-only cookie managed by the server; this provider only
+ * mirrors "who is signed in" for the UI by asking the server (GET /auth/me). Nothing secret is kept
+ * in JavaScript or localStorage.
  */
 
 import {
@@ -19,19 +15,13 @@ import {
   useState,
 } from "react";
 import { useRouter } from "next/navigation";
-import { api, ApiError } from "@/lib/api";
+import { api, ApiError, type AuthUser } from "@/lib/api";
 
-const TOKEN_KEY = "backend_token";
-const USER_KEY = "backend_user";
-
-export interface AuthUser {
-  username: string;
-  role: string;
-}
+export type { AuthUser };
 
 interface AuthState {
   user: AuthUser | null;
-  token: string | null;
+  /** False until the first /auth/me answer arrives, so pages never flash a wrong signed-in state. */
   ready: boolean;
   login: (username: string, password: string) => Promise<AuthUser>;
   register: (username: string, password: string) => Promise<AuthUser>;
@@ -40,88 +30,52 @@ interface AuthState {
 
 const AuthContext = createContext<AuthState | null>(null);
 
-function readToken(): string | null {
-  if (typeof window === "undefined") return null;
-  return window.localStorage.getItem(TOKEN_KEY);
-}
-
-function readUser(): AuthUser | null {
-  if (typeof window === "undefined") return null;
-  try {
-    const raw = window.localStorage.getItem(USER_KEY);
-    return raw ? (JSON.parse(raw) as AuthUser) : null;
-  } catch {
-    return null;
-  }
-}
-
 export function AuthProvider({ children }: { children: React.ReactNode }) {
-  // Lazy initialisers read the session synchronously so the first render
-  // already reflects the persisted state (no setState-in-effect).
-  const [token, setToken] = useState<string | null>(() => readToken());
-  const [user, setUser] = useState<AuthUser | null>(() => readUser());
-  const [ready, setReady] = useState<boolean>(() => !readToken());
+  const [user, setUser] = useState<AuthUser | null>(null);
+  const [ready, setReady] = useState(false);
   const router = useRouter();
 
   useEffect(() => {
+    let alive = true;
+    api
+      .me()
+      .then((me) => alive && setUser(me.user))
+      .catch(() => undefined) // 401 simply means "not signed in"
+      .finally(() => alive && setReady(true));
+
+    // Any later 401 means the session ended (expired, revoked, or the account was disabled).
     const handle401 = () => {
-      window.localStorage.removeItem(TOKEN_KEY);
-      window.localStorage.removeItem(USER_KEY);
-      setToken(null);
       setUser(null);
       router.replace("/login");
     };
     window.addEventListener("api:401", handle401);
-
-    // With no stored token, `ready` is already true from the initialiser. Otherwise confirm
-    // the stored session with the server (it may have expired or been revoked).
-    if (readToken()) {
-      api
-        .me()
-        .then((me) => setUser(me.user))
-        .catch(handle401)
-        .finally(() => setReady(true));
-    }
-
-    return () => window.removeEventListener("api:401", handle401);
+    return () => {
+      alive = false;
+      window.removeEventListener("api:401", handle401);
+    };
   }, [router]);
 
-  const login = useCallback(
-    async (username: string, password: string) => {
-      const res = await api.login(username, password);
-      window.localStorage.setItem(TOKEN_KEY, res.access_token);
-      window.localStorage.setItem(USER_KEY, JSON.stringify(res.user));
-      setToken(res.access_token);
-      setUser(res.user);
-      return res.user;
-    },
-    []
-  );
+  const login = useCallback(async (username: string, password: string) => {
+    const res = await api.login(username, password);
+    setUser(res.user);
+    return res.user;
+  }, []);
 
-  const register = useCallback(
-    async (username: string, password: string) => {
-      await api.register(username, password);
-      return login(username, password);
-    },
-    [login]
-  );
+  const register = useCallback(async (username: string, password: string) => {
+    const res = await api.register(username, password);
+    setUser(res.user);
+    return res.user;
+  }, []);
 
   const logout = useCallback(() => {
-    // Session reset: tell the backend to drop the loaded (transient) data so
-    // the next login starts fresh. Fire-and-forget — local logout proceeds
-    // even if the backend is unreachable.
-    api.logout().catch(() => undefined);
-    window.localStorage.removeItem(TOKEN_KEY);
-    window.localStorage.removeItem(USER_KEY);
-    setToken(null);
-    setUser(null);
-    router.replace("/login");
+    // The server clears the cookie; even if it is unreachable the UI signs out locally.
+    api.logout().catch(() => undefined).finally(() => {
+      setUser(null);
+      router.replace("/login");
+    });
   }, [router]);
 
-  const value = useMemo(
-    () => ({ user, token, ready, login, register, logout }),
-    [user, token, ready, login, register, logout]
-  );
+  const value = useMemo(() => ({ user, ready, login, register, logout }), [user, ready, login, register, logout]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
