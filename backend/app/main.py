@@ -7,7 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.api.router import api_router
 from app.core.config import settings
 from app.services import ml_service
-from app.services import audit_store, auth_service, auth_store, job_runner, job_store, retention
+from app.services import audit_store, auth_service, auth_store, case_store, public_store, job_runner, job_store, retention
 
 logger = logging.getLogger("sfic")
 
@@ -26,6 +26,8 @@ async def lifespan(_: FastAPI):
             job_store.ensure_schema()
             auth_store.ensure_schema()
             audit_store.ensure_schema()
+            case_store.ensure_schema()
+            public_store.ensure_schema()
             auth_service.bootstrap_admin()
             logger.info("resumed %d queued job(s)", job_runner.resume_queued())
             retention.start_background()
@@ -43,7 +45,7 @@ app = FastAPI(
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[settings.frontend_origin],
-    allow_methods=["GET", "POST"],
+    allow_methods=["GET", "POST", "PATCH", "DELETE"],
     allow_headers=["Content-Type", "Idempotency-Key", "Authorization", "X-Satark-CSRF"],
 )
 app.include_router(api_router, prefix="/api/v1")

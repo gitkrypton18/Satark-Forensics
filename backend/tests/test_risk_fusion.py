@@ -75,3 +75,58 @@ def test_email_and_transcript_kinds():
 @pytest.mark.parametrize("result", [{}, {"kind": "url"}, {"kind": "message", "components": {}}])
 def test_sparse_results_do_not_crash(result):
     assert fuse(result)["risk_level"] == "insufficient_evidence"
+
+
+# --- QR, email header, network and URL-structure signals ----------------------------------------
+
+def codes(out):
+    return {s["code"] for s in out["signals"]}
+
+
+def test_a_upi_qr_payment_request_is_a_weak_signal_only():
+    out = fuse({"kind": "message", "components": {}, "observed_indicators": [{"type": "qr_upi_payment", "value": "x@ybl"}]})
+    assert out["risk_level"] == "low" and "qr_upi_payment_request" in codes(out)
+
+
+def test_text_models_are_ignored_when_the_only_text_is_a_qr_payload():
+    result = message("scam", "OTP / Credential Theft", social=("urgency",), urls=["phishing"], media={"text_source": "qr_only"})
+    out = fuse(result)
+    assert codes(out) == {"url_model_phishing"} and out["risk_level"] == "medium"
+    assert any("QR code" in text for text in out["limitations"])
+    both = fuse(message("scam", media={"text_source": "ocr+qr"}))
+    assert "message_model_positive" in codes(both)
+
+
+def headers(*flag_codes):
+    return {"kind": "email", "components": {}, "media": {"headers": {"flags": [{"code": c, "detail": c} for c in flag_codes]}}}
+
+
+def test_header_findings_are_graded_and_a_display_name_trick_is_moderate():
+    assert fuse(headers("reply_to_differs", "spf_fail_claimed"))["risk_level"] == "low"
+    assert fuse(headers("display_name_address_mismatch"))["risk_level"] == "medium"
+    assert fuse(headers("no_dkim_signature"))["risk_level"] == "insufficient_evidence"   # missing DKIM alone says nothing
+    assert any("claims inside the message" in text for text in fuse(headers())["limitations"])
+
+
+def test_header_trick_plus_a_phishing_url_is_corroborated_across_families():
+    result = headers("display_name_address_mismatch")
+    result["components"] = {"urls": {"count": 1, "predictions": [{"label": "phishing", "scores": {"phishing": 0.9}}]}}
+    assert fuse(result)["risk_level"] == "high"
+
+
+def test_network_findings_and_the_limitation_wording_follow_what_was_actually_checked():
+    checked = {"kind": "url", "components": {}, "network_checks": {"status": "ok", "results": [
+        {"status": "ok", "url": "http://a.example/", "flags": ["certificate_invalid", "redirects_to_a_different_domain"]}]}}
+    out = fuse(checked)
+    assert out["risk_level"] == "medium" and "network_certificate_invalid" in codes(out)
+    assert not any("were not inspected" in text for text in out["limitations"])
+    assert any("header-only network check" in text for text in out["limitations"])
+    blocked = fuse({"kind": "url", "components": {}, "network_checks": {"status": "ok", "results": [{"status": "blocked", "flags": ["certificate_invalid"]}]}})
+    assert blocked["risk_level"] == "insufficient_evidence"
+    assert any("were not inspected" in text for text in blocked["limitations"])
+
+
+def test_url_structure_signals_are_weak_and_deduplicated():
+    urls = [{"type": "url", "normalized": u} for u in ("http://192.168.0.9/login", "http://10.1.1.1/x", "http://xn--pypal-4ve.com/", "http://u:p@a.example/")]
+    out = fuse({"kind": "message", "components": {}, "observed_indicators": urls})
+    assert codes(out) == {"url_ip_host", "url_punycode_host", "url_embedded_credentials"} and out["risk_level"] == "low"

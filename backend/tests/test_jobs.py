@@ -172,3 +172,33 @@ def test_store_lifecycle_against_postgres(monkeypatch):
     from app.core.database import connect
     with connect() as connection:  # leave the shared test database clean
         connection.execute("DELETE FROM analysis_jobs WHERE owner = ANY(%s) OR id = %s", ([ana, ben], crashed))
+
+
+def test_network_checks_flag_is_passed_only_when_the_user_opts_in(store):
+    assert client.post("/api/v1/jobs", json={"kind": "url", "text": "http://a.example/", "network_checks": True}).status_code == 202
+    assert store["created"][-1][0] == {"kind": "url", "text": "http://a.example/", "network_checks": True}
+    assert client.post("/api/v1/jobs", json={"kind": "url", "text": "http://a.example/", "network_checks": False}).status_code == 202
+    assert "network_checks" not in store["created"][-1][0]
+    assert client.post("/api/v1/jobs", json={"kind": "url", "text": "x", "network_checks": "maybe"}).status_code == 422
+
+
+def test_file_job_can_opt_in_to_network_checks(store, monkeypatch, tmp_path):
+    monkeypatch.setattr(settings, "upload_dir", tmp_path)
+    r = client.post("/api/v1/jobs", files={"file": ("a.png", PNG)}, data={"network_checks": "true"})
+    assert r.status_code == 202 and store["created"][0][0]["network_checks"] is True
+
+
+def test_operator_switch_is_added_server_side_and_cannot_be_sent_by_a_client(monkeypatch):
+    from app.services import ml_service
+    seen = []
+    class Fake:
+        @staticmethod
+        def analyze_input(request, root, executor=None, extractor=None):
+            seen.append(request); return {"kind": "url"}
+    monkeypatch.setattr(ml_service, "_pipeline", lambda: (Fake, None))
+    monkeypatch.setattr(ml_service, "get_executor", lambda: object())
+    monkeypatch.setattr(ml_service, "_resources", lambda: Path("."))
+    monkeypatch.setattr(settings, "url_checks_enabled", False)
+    ml_service.run_analysis({"kind": "url", "text": "x", "url_checks_enabled": True})
+    assert seen[0]["url_checks_enabled"] is False
+    assert client.post("/api/v1/jobs", json={"kind": "url", "text": "x", "url_checks_enabled": True}).status_code == 422

@@ -5,9 +5,11 @@ rules/indicators, reputation and extraction/language uncertainty stay separate
 signals. There is deliberately no "safe" level; absence of signals yields
 "insufficient_evidence".
 """
+import ipaddress
 from typing import Any
+from urllib.parse import urlsplit
 
-BASIS = "deterministic_rules_v1"
+BASIS = "deterministic_rules_v2"
 
 
 POSITIVE_LABEL = {"message": "scam", "transcript": "scam", "email": "unwanted"}
@@ -20,9 +22,31 @@ SOCIAL_TEXT = {
     "financial_pressure": "Financial pressure language",
 }
 
+# Email header findings that matter, with the strength each earns. All are claims read from the message.
+HEADER_FLAGS = {
+    "display_name_address_mismatch": ("moderate", "Sender display name shows a different address than the real one"),
+    "reply_to_differs": ("weak", "Replies are directed to a different domain than the sender"),
+    "return_path_differs": ("weak", "Envelope sender domain differs from the visible sender"),
+    "dkim_domain_not_aligned": ("weak", "DKIM signature is not for the sender's domain"),
+    "spf_fail_claimed": ("weak", "A header claims SPF failed"),
+    "dkim_fail_claimed": ("weak", "A header claims DKIM failed"),
+    "dmarc_fail_claimed": ("weak", "A header claims DMARC failed"),
+    "dkim_verification_failed": ("weak", "The DKIM signature did not verify against the signer's published key"),
+    "missing_from": ("weak", "The sender address is missing or malformed"),
+}
+NETWORK_FLAGS = {
+    "certificate_invalid": ("moderate", "The site's TLS certificate did not validate"),
+    "certificate_expired": ("weak", "The site's TLS certificate has expired"),
+    "certificate_issued_in_last_14_days": ("weak", "The site's TLS certificate was issued in the last 14 days"),
+    "redirects_to_a_different_domain": ("weak", "The link redirects to a different domain"),
+    "no_https": ("weak", "The link does not use HTTPS"),
+    "too_many_redirects": ("weak", "The link redirects more than five times"),
+}
+# Message-reading models are meaningless when the only text is a decoded QR payload.
+TEXT_MODEL_SOURCES_IGNORED = {"qr_only"}
+
 ALWAYS_LIMITATIONS = (
     "Scores are uncalibrated research-model outputs, not probabilities of fraud.",
-    "Live webpage, DNS, TLS and redirect behaviour were not inspected.",
     "No reputation-feed match is not evidence of safety; feed freshness is unknown.",
     "A benign model label is not a safety verdict; this is a research assessment requiring human review.",
 )
@@ -41,10 +65,70 @@ def _signal(code: str, source: str, text: str, strength: str, family: str = "tex
             "evidence": evidence}
 
 
+def _url_structure(result: dict) -> list[dict]:
+    """Offline checks on the URL text itself. Weak: plenty of legitimate links look odd."""
+    signals, seen = [], set()
+    urls = [i.get("normalized", "") for i in result.get("observed_indicators", []) if i.get("type") == "url"]
+    for url in urls[:50]:
+        try:
+            parts = urlsplit(url)
+            host = parts.hostname or ""
+        except ValueError:
+            continue
+        found = []
+        try:
+            ipaddress.ip_address(host)
+            found.append(("url_ip_host", "A link uses a raw IP address instead of a domain name"))
+        except ValueError:
+            pass
+        if "xn--" in host:
+            found.append(("url_punycode_host", "A link's domain uses punycode (possible look-alike characters)"))
+        if parts.username or parts.password:
+            found.append(("url_embedded_credentials", "A link contains a username or password part, a common disguise"))
+        for code, text in found:
+            if code not in seen:
+                seen.add(code)
+                signals.append(_signal(code, "rules", text, "weak", family="url", url=url))
+    return signals
+
+
+def _header_signals(result: dict) -> list[dict]:
+    headers = (result.get("media") or {}).get("headers") or {}
+    out = []
+    for flag in headers.get("flags", []):
+        rule = HEADER_FLAGS.get(flag["code"])
+        if rule:
+            out.append(_signal(f"header_{flag['code']}", "email_headers", rule[1], rule[0], family="headers", detail=flag["detail"]))
+    return out
+
+
+def _qr_signals(result: dict) -> list[dict]:
+    out = []
+    for item in result.get("observed_indicators", []):
+        if item.get("type") == "qr_upi_payment":
+            out.append(_signal("qr_upi_payment_request", "qr", "A QR code requests a UPI payment", "weak",
+                               family="payment", payee=item.get("value")))
+    return out
+
+
+def _network_signals(result: dict) -> list[dict]:
+    out = []
+    for check in (result.get("network_checks") or {}).get("results", []):
+        if check.get("status") != "ok":
+            continue
+        for flag in check.get("flags", []):
+            rule = NETWORK_FLAGS.get(flag)
+            if rule:
+                out.append(_signal(f"network_{flag}", "network", rule[1], rule[0], family="network", url=check.get("url")))
+    return out
+
+
 def _collect(result: dict) -> list[dict]:
-    signals: list[dict] = []
+    signals: list[dict] = _url_structure(result) + _header_signals(result) + _qr_signals(result) + _network_signals(result)
     components = result.get("components", {})
     kind = result.get("kind")
+    if (result.get("media") or {}).get("text_source") in TEXT_MODEL_SOURCES_IGNORED:
+        components = {key: value for key, value in components.items() if key == "urls"}
 
     listed = [r for r in result.get("reputation", {}).get("results", []) if r.get("status") == "listed_in_snapshot"]
     for hit in listed:
@@ -117,7 +201,14 @@ def _limitations(result: dict, signals: list[dict]) -> list[str]:
     if any(s["code"] == "scam_intent" and s["evidence"].get("label") == "OTP / Credential Theft" for s in signals):
         limitations.append("OTP detection has known false positives on legitimate OTP/bank messages; verify the sender.")
     if result.get("kind") == "email":
-        limitations.append("Email header authentication (SPF/DKIM/DMARC) was not verified.")
+        limitations.append("Email header authentication (SPF/DKIM/DMARC) was not verified; values shown are claims inside the message.")
+    if (media or {}).get("text_source") == "qr_only":
+        limitations.append("No readable text was found besides a QR code; message-text models were not used.")
+    network = result.get("network_checks") or {}
+    if any(r.get("status") == "ok" for r in network.get("results", [])):
+        limitations.append("A header-only network check was made for some links at one moment; page content was not inspected.")
+    else:
+        limitations.append("Live webpage, DNS, TLS and redirect behaviour were not inspected.")
     return limitations
 
 

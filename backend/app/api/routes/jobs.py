@@ -21,6 +21,8 @@ class JobTextRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     kind: Literal["message", "url", "email", "transcript"]
     text: str = Field(min_length=1)
+    # Opt in to live header-only URL checks for this job (also requires the operator to enable them).
+    network_checks: bool = False
 
 
 # Stored evidence is only ever served back as one of these types. Images and audio preview inline;
@@ -52,11 +54,14 @@ async def create_job(request: Request, user: dict = Depends(current_user),
     try:
         reject_oversized_request(request)
         if request.headers.get("content-type", "").startswith("multipart/form-data"):
-            upload = (await request.form()).get("file")
+            form = await request.form()
+            upload = form.get("file")
             if upload is None or not hasattr(upload, "read"):
                 raise HTTPException(422, "multipart request requires a 'file' part")
             kind, path, _ = save_durable(upload.filename, await read_limited(upload))
             payload = {"kind": kind, "path": path}
+            if str(form.get("network_checks", "")).lower() in ("1", "true", "on"):
+                payload["network_checks"] = True
         else:
             try:
                 body = JobTextRequest.model_validate(await request.json())
@@ -64,7 +69,7 @@ async def create_job(request: Request, user: dict = Depends(current_user),
                 raise HTTPException(422, f"Invalid request: {type(error).__name__}")
             if len(body.text) > settings.max_text_chars:
                 raise HTTPException(413, f"text exceeds {settings.max_text_chars} characters")
-            payload = body.model_dump()
+            payload = body.model_dump(exclude_defaults=True)
     except UploadRejected as error:
         raise HTTPException(error.status, str(error))
     try:

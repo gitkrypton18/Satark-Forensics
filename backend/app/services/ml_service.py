@@ -62,6 +62,8 @@ def run_analysis(request: dict) -> dict:
     if not _semaphore.acquire(timeout=30):
         raise MLUnavailable("analysis capacity exhausted")
     try:
+        # The operator switch is added here, server-side; a request can never set it.
+        request = {**request, "url_checks_enabled": settings.url_checks_enabled}
         return analyze_local.analyze_input(request, _resources(), executor=executor)
     finally:
         _semaphore.release()

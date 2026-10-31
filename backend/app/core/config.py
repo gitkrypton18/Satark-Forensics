@@ -27,6 +27,10 @@ class Settings(BaseSettings):
     upload_dir: Path = REPO_ML_DIR.parent / "data" / "local" / "uploads"
     job_max_workers: int = 2
     job_max_attempts: int = 2
+    # Live, header-only URL checks (redirects, certificate). Off unless the operator enables it; a user must also opt in per job.
+    url_checks_enabled: bool = False
+    # The no-login Check page and its anonymous usage counts.
+    public_check_enabled: bool = True
 
     # Authentication. auth_secret is required when app_env == "production".
     auth_secret: str | None = None
