@@ -101,6 +101,7 @@ Set these in `.env` next to `docker-compose.yml` (copy `.env.example`). `.env` i
 | `COOKIE_SECURE` | no | `true` in compose | Send the session cookie only over HTTPS. Set `false` **only** to try the stack on `http://localhost`. |
 | `ML_RESOURCES_HOST_DIR` | **yes** | none | Host folder with the model resources (section 1.1), mounted read-only as `/resources`. |
 | `WITH_MEDIA` | no | `true` | Build argument. `false` omits OCR, audio and language ID. |
+| `URL_CHECKS_ENABLED` | no | false | `true` lets users opt in, per job, to live header-only URL checks (redirect chain and TLS certificate). The server then makes outbound requests to addresses found in evidence: it only contacts public addresses on ports 80/443, but decide this deliberately. |
 | `UPLOAD_RETENTION_DAYS` | no | 0 | `0` keeps everything. `N` deletes finished jobs and their evidence files older than N days (checked at start and every 6 hours). |
 | `AUDIT_RETENTION_DAYS` | no | 0 | Same for the audit log. |
 | `APP_BACKEND_URL` | no | `http://backend:8000` | Frontend **build** argument: where the Next.js server proxies `/api/*`. Rebuild the frontend after changing it. |
