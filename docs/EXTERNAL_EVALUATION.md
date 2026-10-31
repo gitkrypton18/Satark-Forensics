@@ -40,6 +40,24 @@ Saved message and transcript models, no training or tuning; exact duplicates of 
 - **The 100%-style call results mean little.** The call lines are templated, and the transcript model has only ever seen similar synthetic text.
 - Licence and provenance for each set are in its `PROVENANCE.json`. Rejected sources (including a feed fetched in error and deleted) are in `Resources/manifests/rejected_datasets.json`.
 
+## Third round: real smishing reports, payment SMS, Indic call text (2026-10-31)
+
+Saved models, no training or tuning. Log: `Resources/experiments/external_eval_india2_20261031/raw_output.txt`.
+
+| Dataset (licence) | Nature | Model | Result |
+|---|---|---|---|
+| **IMC25 smishing reports** (CC BY 4.0) | **Real** public reports, all scams, 24,749 rows after removing overlap | message | Flagged 56.4% overall. English 82.0% (15,516), **Hindi 64.0% (161)**, Italian 31%, French 20%, Dutch 9%, Spanish 6%, Japanese 3% |
+| IMC25 by scam type | same | message | Telecom 76.5%, banking 61.8%, government 56.3%, delivery 35.3%, wrong-number 3.7%, "hey mum/dad" 11.9% |
+| Indian payment SMS corpus (CC BY 4.0, synthetic) | 172 **legitimate** messages | message | **55.2% flagged** (95 of 172): card bills 6/6, failed payments 3/3, debits 41/78, credits 6/15, balance/promo messages 29/43 |
+| Zenodo vishing Group B (CC BY 4.0) | 3,537 LLM-written English dialogues | transcript | Recall 98.1%, but **false-positive rate 79.7%** |
+| INDICA text (licence unverified, translated TeleAntiFraud) | 300 scam + 300 legitimate per language | transcript | Legitimate call text flagged as scam: Gujarati 299/300, Hindi 299/300, Bengali 299/300, Assamese 300/300, Kannada 300/300, Malayalam 300/300. English: 122/300 flagged, scams caught 277/300 |
+
+- **Real-report recall is the most trustworthy number here.** English scam texts are caught about 82% of the time; outside English and Hindi the message model mostly misses them (6% to 31%).
+- **The call-text model cannot be used on Indic languages.** It labels essentially every Gujarati, Hindi, Bengali, Assamese, Kannada and Malayalam call text as a scam, so its scam recall there is meaningless. Odia, Tamil and Telugu were not scored because the run stopped. Trust it only for English, and even there it flagged 41% of legitimate call text.
+- **Legitimate Indian payment messages are still flagged more than half the time**, consistent with every earlier measurement.
+- **Change made because of this:** `risk_fusion.py` now ignores the transcript model's "scam" label when the detected language is not English and says so in the limitations (two new tests; 19 fusion tests pass). The model files are unchanged.
+- The INDICA set is translated/templated and its licence is unverified; the vishing set is LLM-written. Neither says anything about real calls.
+
 ## What would change these numbers
 
 Real, anonymised legitimate Indian transactional messages (to measure and then reduce the message false positives), a larger and more realistic benign URL set, and any Gujarati labelled text. Without them no improvement can be claimed honestly.

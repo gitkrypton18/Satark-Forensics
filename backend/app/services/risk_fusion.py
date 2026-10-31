@@ -52,6 +52,17 @@ ALWAYS_LIMITATIONS = (
 )
 
 
+def _transcript_model_unusable(result: dict) -> bool:
+    # External test (2026-10-31): the transcript model flagged 299-300 of 300 legitimate Gujarati,
+    # Hindi, Bengali, Assamese, Kannada and Malayalam call texts as scams, so outside English its
+    # label carries no information.
+    if result.get("kind") != "transcript":
+        return False
+    predictions = (result.get("language_identification") or {}).get("predictions") or [{}]
+    language = predictions[0].get("language")
+    return bool(language) and language != "en"
+
+
 def _top(component: dict) -> tuple[str, float]:
     prediction = component["predictions"][0]
     label = str(prediction["label"])
@@ -135,7 +146,7 @@ def _collect(result: dict) -> list[dict]:
         signals.append(_signal("reputation_listed", "reputation",
                                "URL appears in the OpenPhish snapshot", "strong", family="reputation", url=hit.get("url")))
 
-    if kind in POSITIVE_LABEL and kind in components:
+    if kind in POSITIVE_LABEL and kind in components and not _transcript_model_unusable(result):
         label, score = _top(components[kind])
         if label == POSITIVE_LABEL[kind]:
             text = {"message": "Message classifier predicts scam",
@@ -200,6 +211,8 @@ def _limitations(result: dict, signals: list[dict]) -> list[str]:
         limitations.append("Language is uncertain or outside validated English/Hindi coverage.")
     if any(s["code"] == "scam_intent" and s["evidence"].get("label") == "OTP / Credential Theft" for s in signals):
         limitations.append("OTP detection has known false positives on legitimate OTP/bank messages; verify the sender.")
+    if _transcript_model_unusable(result):
+        limitations.append("The call-transcript model was not used: it is only usable on English text and flags nearly every non-English transcript as a scam. Rely on the other evidence and on human review.")
     if result.get("kind") == "email":
         limitations.append("Email header authentication (SPF/DKIM/DMARC) was not verified; values shown are claims inside the message.")
     if (media or {}).get("text_source") == "qr_only":

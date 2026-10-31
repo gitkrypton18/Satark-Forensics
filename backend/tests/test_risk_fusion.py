@@ -46,6 +46,22 @@ def test_single_model_signal_is_medium():
     assert fuse(message("scam"))["risk_level"] == "medium"
 
 
+def transcript(language, label="scam"):
+    return {"kind": "transcript", "components": {"transcript": comp(label)}, "warnings": [],
+            "language_identification": {"predictions": [{"status": "detected", "language": language}]}}
+
+
+def test_transcript_model_ignored_outside_english():
+    out = fuse(transcript("gu"))
+    assert out["risk_level"] == "insufficient_evidence"
+    assert not any("Transcript classifier" in reason for reason in out["reasons"])
+    assert any("transcript model was not used" in text for text in out["limitations"])
+
+
+def test_transcript_model_still_used_in_english():
+    assert fuse(transcript("en"))["risk_level"] == "medium"
+
+
 def test_weak_signals_only_are_low():
     assert fuse(message(social=("urgency", "fear")))["risk_level"] == "low"
 
