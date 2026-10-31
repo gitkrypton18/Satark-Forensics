@@ -141,7 +141,7 @@ export const AnalyzeSection = React.memo(function AnalyzeSection() {
                   className={cn(
                     "flex items-center gap-2 rounded-lg border px-3 py-2 text-sm transition-colors",
                     kind === value
-                      ? "border-emerald-500/60 bg-emerald-500/10 text-emerald-400"
+                      ? "border-primary/60 bg-primary/10 text-primary"
                       : "border-border text-muted-foreground hover:bg-secondary/60 hover:text-foreground",
                   )}
                 >
@@ -167,7 +167,7 @@ export const AnalyzeSection = React.memo(function AnalyzeSection() {
         <Card
           className={cn(
             "border-2 border-dashed bg-muted/20 transition-colors",
-            dragging ? "border-emerald-500/70 bg-emerald-500/5" : "hover:bg-muted/40",
+            dragging ? "border-primary/70 bg-primary/5" : "hover:bg-muted/40",
           )}
           onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
           onDragLeave={() => setDragging(false)}
@@ -181,7 +181,7 @@ export const AnalyzeSection = React.memo(function AnalyzeSection() {
               onChange={(e) => pick(e.target.files?.[0])}
               className="absolute inset-0 cursor-pointer opacity-0"
             />
-            <FileUp className="mb-4 size-12 animate-pulse text-emerald-500" />
+            <FileUp className="mb-4 size-12 animate-pulse text-primary" />
             <h3 className="text-lg font-semibold text-foreground">Drop evidence here, or click to browse</h3>
             <p className="mt-2 max-w-md text-center text-sm text-muted-foreground">
               Screenshots (PNG, JPG), documents (PDF), email files (EML) and call recordings (WAV, MP3). One file, up to {MAX_FILE_MB} MB.
@@ -192,7 +192,7 @@ export const AnalyzeSection = React.memo(function AnalyzeSection() {
                   initial={{ opacity: 0, scale: 0.8 }}
                   animate={{ opacity: 1, scale: 1 }}
                   exit={{ opacity: 0, scale: 0.8 }}
-                  className="pointer-events-none mt-4 flex items-center gap-2 rounded-full border border-emerald-500/20 bg-emerald-500/10 px-3 py-1 font-mono text-xs text-emerald-500"
+                  className="pointer-events-none mt-4 flex items-center gap-2 rounded-full border border-primary/20 bg-primary/10 px-3 py-1 font-mono text-xs text-primary"
                 >
                   <CheckCircle2 className="size-3" /> {file.name} · {(file.size / 1024).toFixed(0)} KB
                 </motion.div>
@@ -216,7 +216,7 @@ export const AnalyzeSection = React.memo(function AnalyzeSection() {
           <Card key={title}>
             <CardHeader className="flex flex-row items-center justify-between pb-2">
               <CardTitle className="text-sm font-medium">{title}</CardTitle>
-              <Icon className="size-4 text-emerald-500" />
+              <Icon className="size-4 text-primary" />
             </CardHeader>
             <CardContent><p className="text-xs text-muted-foreground">{body}</p></CardContent>
           </Card>
@@ -229,7 +229,7 @@ export const AnalyzeSection = React.memo(function AnalyzeSection() {
           size="lg"
           onClick={submit}
           disabled={!ready || busy}
-          className="holographic-border border border-emerald-500/50 bg-emerald-600 text-white shadow-[0_0_15px_rgba(16,185,129,0.3)] transition-all hover:bg-emerald-700"
+          className="holographic-border border border-primary/50 bg-primary text-primary-foreground shadow-[0_0_15px_rgba(0,208,160,0.3)] transition-all hover:bg-primary/90"
         >
           {busy ? <><Loader2 className="mr-2 size-4 animate-spin" /> ANALYSING…</> : "BEGIN ANALYSIS"}
         </Button>
@@ -239,7 +239,7 @@ export const AnalyzeSection = React.memo(function AnalyzeSection() {
         <div className="space-y-4 border-t border-border pt-6">
           <div className="flex items-center justify-between">
             <h2 className="text-lg font-semibold text-foreground">Assessment</h2>
-            <Link href={`/history/${job.id}`} className="text-sm text-emerald-500 hover:text-emerald-400">Open in Case History →</Link>
+            <Link href={`/history/${job.id}`} className="text-sm text-primary hover:text-primary">Open in Case History →</Link>
           </div>
           <ResultDossier job={job} />
         </div>

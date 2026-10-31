@@ -76,7 +76,7 @@ export function CopyButton({
         className="grid place-items-center"
       >
         {copied ? (
-          <Check className="size-3.5 text-emerald-400" />
+          <Check className="size-3.5 text-primary" />
         ) : (
           <Copy className="size-3.5" />
         )}

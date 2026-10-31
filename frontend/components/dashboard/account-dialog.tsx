@@ -57,7 +57,7 @@ export function AccountDialog({
       <DialogContent className="sm:max-w-[440px]">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <ShieldCheck className="size-4 text-emerald-500" /> Account Settings
+            <ShieldCheck className="size-4 text-primary" /> Account Settings
           </DialogTitle>
           <DialogDescription>
             Manage your Satark Forensics profile and rotate your password.

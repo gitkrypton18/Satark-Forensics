@@ -129,7 +129,7 @@ export function ResultDossier({ job }: { job: Job }) {
         {/* Why */}
         <Card>
           <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-base"><Sparkles className="size-4 text-emerald-500" /> Why this rating</CardTitle>
+            <CardTitle className="flex items-center gap-2 text-base"><Sparkles className="size-4 text-primary" /> Why this rating</CardTitle>
             <CardDescription>Each reason links to the component that produced it.</CardDescription>
           </CardHeader>
           <CardContent className="space-y-3">
@@ -152,7 +152,7 @@ export function ResultDossier({ job }: { job: Job }) {
         {/* Indicators */}
         <Card>
           <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-base"><Fingerprint className="size-4 text-emerald-500" /> Extracted indicators</CardTitle>
+            <CardTitle className="flex items-center gap-2 text-base"><Fingerprint className="size-4 text-primary" /> Extracted indicators</CardTitle>
             <CardDescription>URLs, emails, phone numbers and payment handles found in the evidence.</CardDescription>
           </CardHeader>
           <CardContent>
@@ -163,7 +163,7 @@ export function ResultDossier({ job }: { job: Job }) {
                 {indicators.map((item, index) => (
                   <li key={`${item.type}-${item.value}-${index}`} className="flex items-center justify-between gap-2 rounded-lg border border-border bg-secondary/40 px-3 py-2">
                     <span className="min-w-0">
-                      <span className="mr-2 font-mono text-[10px] uppercase text-emerald-500">{item.type}</span>
+                      <span className="mr-2 font-mono text-[10px] uppercase text-primary">{item.type}</span>
                       <span className="break-all font-mono text-xs text-foreground">{item.value}</span>
                     </span>
                     <CopyButton content={item.value} label="" copiedLabel="" />
@@ -179,7 +179,7 @@ export function ResultDossier({ job }: { job: Job }) {
       {result.media && (
         <Card>
           <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-base"><FileSearch className="size-4 text-emerald-500" /> Extracted text</CardTitle>
+            <CardTitle className="flex items-center gap-2 text-base"><FileSearch className="size-4 text-primary" /> Extracted text</CardTitle>
             <CardDescription>
               Read from {result.media.file_name ? "the uploaded file" : "the evidence"} by {result.media.method.replace(/_/g, " ")}. Check it against the original: reading errors change the result.
             </CardDescription>
@@ -196,7 +196,7 @@ export function ResultDossier({ job }: { job: Job }) {
       {/* Model output */}
       <Card>
         <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-base"><ListChecks className="size-4 text-emerald-500" /> Model output</CardTitle>
+          <CardTitle className="flex items-center gap-2 text-base"><ListChecks className="size-4 text-primary" /> Model output</CardTitle>
           <CardDescription>Uncalibrated research-model scores. They are not probabilities of fraud.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
@@ -217,7 +217,7 @@ export function ResultDossier({ job }: { job: Job }) {
         {/* Reputation */}
         <Card>
           <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-base"><Globe2 className="size-4 text-emerald-500" /> Reputation feeds</CardTitle>
+            <CardTitle className="flex items-center gap-2 text-base"><Globe2 className="size-4 text-primary" /> Reputation feeds</CardTitle>
             <CardDescription>No match is never evidence that something is safe.</CardDescription>
           </CardHeader>
           <CardContent className="space-y-2 text-sm">

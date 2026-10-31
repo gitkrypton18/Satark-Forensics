@@ -1,23 +1,54 @@
+import Image from "next/image";
 import { cn } from "@/lib/utils";
 
-/** Satark mark: a vigilant eye inside a shield. Inline SVG, no image request. */
-export function Logo({ className }: { className?: string }) {
+/**
+ * Satark brand marks (vector SVGs traced from the supplied logo pack; see docs/BRAND.md).
+ *   Logo    - the eye-in-R emblem only (square-ish)
+ *   Lockup  - emblem + wordmark side by side (wide)
+ *   Stacked - emblem above the wordmark (tall)
+ * Size them with a height class such as `h-8`; the width follows from the intrinsic ratio.
+ * Source files are already tiny SVGs, so Next.js image optimisation is skipped.
+ */
+type BrandProps = { className?: string; priority?: boolean; white?: boolean };
+
+export function Logo({ className, priority, white }: BrandProps) {
   return (
-    <svg
-      viewBox="0 0 48 48"
-      role="img"
-      aria-label="Satark"
-      className={cn("size-10 rounded-xl border border-cyan-500/30 bg-black/60 p-1.5 shadow-lg shadow-cyan-950/40 ring-1 ring-cyan-500/20", className)}
-    >
-      <defs>
-        <linearGradient id="satark-g" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor="#34d399" />
-          <stop offset="1" stopColor="#22d3ee" />
-        </linearGradient>
-      </defs>
-      <path d="M24 3 41 9v13c0 11-7 19-17 23C14 41 7 33 7 22V9z" fill="none" stroke="url(#satark-g)" strokeWidth="2.2" strokeLinejoin="round" />
-      <path d="M12 24c3.5-5.5 8-8 12-8s8.5 2.500 12 8c-3.500 5.500-8 8-12 8s-8.500-2.500-12-8z" fill="none" stroke="url(#satark-g)" strokeWidth="2" strokeLinejoin="round" />
-      <circle cx="24" cy="24" r="4.200" fill="url(#satark-g)" />
-    </svg>
+    <Image
+      src={white ? "/brand/mark-white.svg" : "/brand/mark.svg"}
+      alt="Satark"
+      width={1099}
+      height={955}
+      unoptimized
+      priority={priority}
+      className={cn("h-9 w-auto shrink-0", className)}
+    />
+  );
+}
+
+export function Lockup({ className, priority }: BrandProps) {
+  return (
+    <Image
+      src="/brand/lockup.svg"
+      alt="Satark Forensics"
+      width={3779}
+      height={955}
+      unoptimized
+      priority={priority}
+      className={cn("h-9 w-auto shrink-0", className)}
+    />
+  );
+}
+
+export function Stacked({ className, priority }: BrandProps) {
+  return (
+    <Image
+      src="/brand/stacked.svg"
+      alt="Satark Forensics"
+      width={2173}
+      height={1471}
+      unoptimized
+      priority={priority}
+      className={cn("h-28 w-auto", className)}
+    />
   );
 }

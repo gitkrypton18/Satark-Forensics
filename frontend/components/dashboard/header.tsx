@@ -40,10 +40,7 @@ export const Header = React.memo(function Header({ activeSection }: HeaderProps)
           aria-label="Satark Forensics home"
           className="group flex items-center gap-2.5 transition-transform duration-200 hover:scale-105"
         >
-          <Logo className="size-9 shadow-md transition-shadow group-hover:shadow-cyan-900/60" />
-          <span className="hidden font-mono text-sm font-bold tracking-widest text-foreground sm:inline">
-            SATARK FORENSICS
-          </span>
+          <Logo className="h-8" />
         </Link>
         <h1 className="text-xl font-semibold text-foreground">
           {sectionTitles[activeSection] ?? "Satark"}
@@ -64,14 +61,14 @@ export const Header = React.memo(function Header({ activeSection }: HeaderProps)
             <span
               className={cn(
                 "text-[10px] uppercase tracking-widest font-mono",
-                user?.role === "admin" ? "text-emerald-500" : "text-muted-foreground"
+                user?.role === "admin" ? "text-primary" : "text-muted-foreground"
               )}
             >
               {user?.role}
             </span>
           </div>
           <div className="w-9 h-9 rounded-lg overflow-hidden bg-secondary ring-2 ring-transparent">
-            <div className="w-full h-full bg-gradient-to-br from-emerald-500/80 to-cyan-500 flex items-center justify-center text-xs font-semibold text-black">
+            <div className="w-full h-full bg-gradient-to-br from-primary/80 to-cyan-500 flex items-center justify-center text-xs font-semibold text-black">
               {initials}
             </div>
           </div>

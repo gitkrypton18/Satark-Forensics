@@ -24,6 +24,7 @@ Existing product and engineering references:
 - [BACKEND.md](BACKEND.md): APIs, inference workers, persistence, and model loading.
 - [DATABASE_SCHEMA.md](DATABASE_SCHEMA.md): proposed schema and model provenance.
 - [FRONTEND_INTEGRATION.md](FRONTEND_INTEGRATION.md): job progress, results, and evidence presentation.
+- [BRAND.md](BRAND.md): logo assets, brand colours, usage rules and how the vector files are rebuilt from the supplied logo pack.
 - [DEPLOYMENT.md](DEPLOYMENT.md): Hostinger VPS (primary), AWS and free-tier deployment, environment variables, authentication design, backups. A living document; update it with each deployment-relevant change.
 
 The resource manifests outside the repository record acquisition history. Documentation describes implementation status and plans; downloaded weights, proposed APIs, or scheduled work are not evidence of completed training or integration. Recheck code and manifests when resuming. No Git operations without the user's explicit authorization.

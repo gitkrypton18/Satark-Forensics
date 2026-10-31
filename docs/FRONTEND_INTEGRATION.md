@@ -169,3 +169,8 @@ Flow and routes:
 API access: the browser calls same-origin `/api/v1/...`; `next.config.ts` rewrites it to `APP_BACKEND_URL` (build-time). The token is stored in `localStorage` and attached as a bearer token; a 401 clears it and returns to `/login`.
 
 Not built (no backend support yet, so no placeholder screens): incidents, campaigns, entity search, reports/PDF export, the copilot, QR and live-page analysis.
+
+### Branding (2026-10-31)
+
+The logo pack is integrated: the lockup in the sidebar and landing hero, the stacked logo on login and sign-up, the mark in the header and the "analysing" loader, and the generated favicon, app icons and link-preview image. Theme accents (`--primary`, `--accent`, `--ring`, charts) and the matrix intro use the logo's teal-emerald. See [BRAND.md](BRAND.md).
+

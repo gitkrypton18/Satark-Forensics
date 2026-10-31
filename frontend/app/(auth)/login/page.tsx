@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Logo } from "@/components/brand/logo";
+import { Stacked } from "@/components/brand/logo";
 import { useRouter } from "next/navigation";
 import { Lock, User as UserIcon, Loader2 } from "lucide-react";
 import { useAuth } from "@/lib/auth";
@@ -48,24 +48,20 @@ export default function LoginPage() {
         className="absolute inset-0 opacity-40 pointer-events-none"
         style={{
           background:
-            "radial-gradient(600px 400px at 80% 20%, rgba(16,185,129,0.12), transparent), radial-gradient(500px 300px at 15% 85%, rgba(34,211,238,0.08), transparent)",
+            "radial-gradient(600px 400px at 80% 20%, rgba(0,208,160,0.12), transparent), radial-gradient(500px 300px at 15% 85%, rgba(0,240,224,0.08), transparent)",
         }}
       />
       <div className="relative w-full max-w-sm mx-4">
-        <div className="flex items-center justify-center gap-3 mb-8">
+        <div className="mb-8 flex flex-col items-center gap-4">
           <Link
             href="/"
             title="Satark Forensics home"
             aria-label="Satark Forensics home"
             className="transition-transform duration-200 hover:scale-105"
           >
-            <Logo className="size-11" />
+            <Stacked priority className="h-32" />
           </Link>
-          <div>
-            <h1 className="font-mono font-bold tracking-widest text-lg text-emerald-500">
-              SATARK FORENSICS</h1>
-            <p className="text-xs text-muted-foreground">Phishing & scam intelligence for investigators</p>
-          </div>
+          <p className="text-center text-xs text-muted-foreground">Phishing &amp; scam intelligence for investigators</p>
         </div>
 
         <div className="rounded-2xl border border-border bg-card/80 backdrop-blur-sm shadow-2xl p-8">
@@ -105,7 +101,7 @@ export default function LoginPage() {
             <button
               type="submit"
               disabled={busy || !username || !password}
-              className="w-full h-10 rounded-lg bg-emerald-500/90 hover:bg-emerald-500 text-black font-semibold text-sm transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+              className="w-full h-10 rounded-lg bg-primary/90 hover:bg-primary text-primary-foreground font-semibold text-sm transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
             >
               {busy && <Loader2 className="w-4 h-4 animate-spin" />}
               {busy ? "Authenticating..." : "Sign In"}
@@ -114,7 +110,7 @@ export default function LoginPage() {
 
           <p className="text-sm text-muted-foreground text-center mt-6">
             First time on a new install?{" "}
-            <Link href="/signup" className="text-emerald-500 hover:text-emerald-400 font-medium">
+            <Link href="/signup" className="text-primary hover:text-primary font-medium">
               Create the first account
             </Link>
           </p>

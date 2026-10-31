@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation"
 import Link from "next/link"
-import { Logo } from "@/components/brand/logo"
+import { Lockup } from "@/components/brand/logo"
 import { ArrowRight } from "lucide-react"
 import {
   Shader,
@@ -75,7 +75,7 @@ export function HeroSection() {
               aria-label="Satark Forensics home"
               className="transition-transform duration-200 hover:scale-105"
             >
-              <Logo className="size-10" />
+              <Lockup priority className="h-11" />
             </Link>
           </div>
         </nav>
@@ -89,7 +89,7 @@ export function HeroSection() {
             >
               <span className="block">SATARK FORENSICS</span>
               <span className="block">Phishing & Scam Intelligence</span>
-              <span className="block text-emerald-500 font-mono tracking-tighter">[EVIDENCE ANALYZER]</span>
+              <span className="block text-primary font-mono tracking-tighter">[EVIDENCE ANALYZER]</span>
             </h1>
 
             {/* Tagline with accent */}
@@ -100,19 +100,19 @@ export function HeroSection() {
               
               <button
                 onClick={() => router.push("/analyze")}
-                className="group relative flex flex-col items-center gap-3 py-6 px-10 rounded-3xl border border-emerald-500/50 bg-black/60 backdrop-blur-xl transition-all duration-500 hover:scale-105 hover:border-emerald-400 hover:shadow-[0_0_80px_-15px_rgba(16,185,129,0.5)]"
+                className="group relative flex flex-col items-center gap-3 py-6 px-10 rounded-3xl border border-primary/50 bg-black/60 backdrop-blur-xl transition-all duration-500 hover:scale-105 hover:border-primary hover:shadow-[0_0_80px_-15px_rgba(0,208,160,0.5)]"
               >
-                <div className="absolute inset-0 rounded-3xl bg-emerald-500/5 blur-xl group-hover:bg-emerald-500/10 transition-colors" />
+                <div className="absolute inset-0 rounded-3xl bg-primary/5 blur-xl group-hover:bg-primary/10 transition-colors" />
                 
-                <div className="relative p-3.5 rounded-full bg-emerald-500/10 border border-emerald-500/30 group-hover:bg-emerald-500/20 group-hover:border-emerald-400 transition-colors">
-                  <ArrowRight className="w-6 h-6 text-emerald-500" />
+                <div className="relative p-3.5 rounded-full bg-primary/10 border border-primary/30 group-hover:bg-primary/20 group-hover:border-primary transition-colors">
+                  <ArrowRight className="w-6 h-6 text-primary" />
                 </div>
                 
                 <div className="relative text-center font-mono">
-                  <h2 className="text-lg font-bold text-emerald-500 tracking-widest mb-1 drop-shadow-[0_0_10px_rgba(16,185,129,0.5)]">
+                  <h2 className="text-lg font-bold text-primary tracking-widest mb-1 drop-shadow-[0_0_10px_rgba(0,208,160,0.5)]">
                     ANALYSE EVIDENCE
                   </h2>
-                  <p className="text-emerald-500/70 text-xs">
+                  <p className="text-primary/70 text-xs">
                     Sign in and start an assessment
                   </p>
                 </div>
@@ -124,8 +124,8 @@ export function HeroSection() {
         {/* Bottom Bar */}
         <div className="absolute bottom-0 left-0 right-0 flex items-center justify-between p-6 md:p-10 border-t border-border/50 bg-black/50 backdrop-blur-md z-10">
           <div className="flex items-center gap-4">
-            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-            <span className="font-mono text-sm text-emerald-500/80 tracking-widest">SYSTEM ONLINE</span>
+            <span className="w-2 h-2 rounded-full bg-primary animate-pulse" />
+            <span className="font-mono text-sm text-primary/80 tracking-widest">SYSTEM ONLINE</span>
           </div>
           <span className="font-mono text-sm text-muted-foreground">research build</span>
         </div>

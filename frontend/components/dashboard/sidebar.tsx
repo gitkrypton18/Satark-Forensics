@@ -4,7 +4,7 @@ import React from "react";
 
 import { cn } from "@/lib/utils";
 import type { Section } from "@/components/dashboard/header";
-import { Logo } from "@/components/brand/logo";
+import { Lockup, Logo } from "@/components/brand/logo";
 import {
   LayoutDashboard,
   ScanSearch,
@@ -46,16 +46,8 @@ export const Sidebar = React.memo(function Sidebar({
       )}
     >
       {/* Brand */}
-      <div className="h-16 flex items-center gap-3 px-4 border-b border-sidebar-border overflow-hidden">
-        <Logo className="size-9 shrink-0" />
-        <span
-          className={cn(
-            "font-mono text-sm font-bold tracking-widest whitespace-nowrap transition-all duration-300",
-            collapsed ? "opacity-0 w-0" : "opacity-100"
-          )}
-        >
-          SATARK
-        </span>
+      <div className="h-16 flex items-center px-4 border-b border-sidebar-border overflow-hidden">
+        {collapsed ? <Logo className="h-8" /> : <Lockup className="h-8" />}
       </div>
 
       {/* Navigation */}

@@ -31,7 +31,7 @@ export default function LandingPage() {
             <div className="absolute inset-x-0 bottom-10 flex justify-center z-50">
               <button 
                 onClick={() => setStage("hero")}
-                className="text-emerald-500/50 hover:text-emerald-400 font-mono text-sm tracking-widest transition-colors bg-black/50 px-4 py-2 rounded-full border border-emerald-900/50"
+                className="text-primary/50 hover:text-primary font-mono text-sm tracking-widest transition-colors bg-black/50 px-4 py-2 rounded-full border border-emerald-900/50"
               >
                 [ SKIP SEQUENCE ]
               </button>

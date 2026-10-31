@@ -69,7 +69,7 @@ export const UsersSection = React.memo(function UsersSection() {
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         <Card>
           <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-base"><UserPlus className="size-4 text-emerald-500" /> New account</CardTitle>
+            <CardTitle className="flex items-center gap-2 text-base"><UserPlus className="size-4 text-primary" /> New account</CardTitle>
             <CardDescription>Share the password through a separate channel.</CardDescription>
           </CardHeader>
           <CardContent>
@@ -89,14 +89,14 @@ export const UsersSection = React.memo(function UsersSection() {
                     <button
                       key={r} type="button" onClick={() => setRole(r)} aria-pressed={role === r}
                       className={cn("flex-1 rounded-lg border px-3 py-2 text-sm capitalize transition-colors",
-                        role === r ? "border-emerald-500/60 bg-emerald-500/10 text-emerald-400" : "border-border text-muted-foreground hover:bg-secondary/60")}
+                        role === r ? "border-primary/60 bg-primary/10 text-primary" : "border-border text-muted-foreground hover:bg-secondary/60")}
                     >
                       {r}
                     </button>
                   ))}
                 </div>
               </div>
-              <Button type="submit" disabled={saving || !username || !password} className="w-full bg-emerald-600 text-white hover:bg-emerald-700">
+              <Button type="submit" disabled={saving || !username || !password} className="w-full bg-primary text-primary-foreground hover:bg-primary/90">
                 {saving ? <><Loader2 className="mr-2 size-4 animate-spin" /> Creating…</> : "Create account"}
               </Button>
             </form>
@@ -123,12 +123,12 @@ export const UsersSection = React.memo(function UsersSection() {
                     <TableRow key={u.username}>
                       <TableCell className="font-mono text-sm">{u.username}</TableCell>
                       <TableCell>
-                        <Badge variant="outline" className={cn("gap-1 capitalize", u.role === "admin" && "border-emerald-500/40 text-emerald-400")}>
+                        <Badge variant="outline" className={cn("gap-1 capitalize", u.role === "admin" && "border-primary/40 text-primary")}>
                           {u.role === "admin" && <ShieldCheck />} {u.role}
                         </Badge>
                       </TableCell>
                       <TableCell className="font-mono text-xs">{formatTime(u.created_at, true)}</TableCell>
-                      <TableCell className={cn("text-xs uppercase tracking-wider font-mono", u.disabled ? "text-red-400" : "text-emerald-400")}>{u.disabled ? "disabled" : "active"}</TableCell>
+                      <TableCell className={cn("text-xs uppercase tracking-wider font-mono", u.disabled ? "text-red-400" : "text-primary")}>{u.disabled ? "disabled" : "active"}</TableCell>
                       <TableCell className="text-right">
                         {u.username !== user?.username && (
                           <Button variant="ghost" size="sm" onClick={() => toggle(u)}>{u.disabled ? "Enable" : "Disable"}</Button>

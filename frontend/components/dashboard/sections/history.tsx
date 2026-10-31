@@ -25,7 +25,7 @@ const FILTERS: { value: RiskLevel | "all"; label: string }[] = [
   { value: "insufficient_evidence", label: "Insufficient evidence" },
 ];
 const STATUS_STYLE: Record<JobStatus, string> = {
-  queued: "text-zinc-300", running: "text-cyan-300", succeeded: "text-emerald-400", failed: "text-red-400",
+  queued: "text-zinc-300", running: "text-cyan-300", succeeded: "text-primary", failed: "text-red-400",
 };
 
 export const HistorySection = React.memo(function HistorySection() {
@@ -84,7 +84,7 @@ export const HistorySection = React.memo(function HistorySection() {
             className={cn(
               "rounded-lg border px-3 py-1.5 text-xs transition-colors",
               filter === value
-                ? "border-emerald-500/60 bg-emerald-500/10 text-emerald-400"
+                ? "border-primary/60 bg-primary/10 text-primary"
                 : "border-border text-muted-foreground hover:bg-secondary/60 hover:text-foreground",
             )}
           >
@@ -101,7 +101,7 @@ export const HistorySection = React.memo(function HistorySection() {
             </div>
           ) : shown.length === 0 ? (
             <div className="flex flex-col items-center gap-3 py-16 text-center">
-              <ScanSearch className="size-10 text-emerald-500/70" />
+              <ScanSearch className="size-10 text-primary/70" />
               <p className="text-sm text-muted-foreground">
                 {jobs.length === 0 ? "No assessments yet." : "No assessments match this filter."}
               </p>

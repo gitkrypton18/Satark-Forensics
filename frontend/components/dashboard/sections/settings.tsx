@@ -56,7 +56,7 @@ export const SettingsSection = React.memo(function SettingsSection() {
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <Card>
           <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-base"><ShieldCheck className="size-4 text-emerald-500" /> Account</CardTitle>
+            <CardTitle className="flex items-center gap-2 text-base"><ShieldCheck className="size-4 text-primary" /> Account</CardTitle>
             <CardDescription>Signed in as {user?.username}.</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
@@ -70,7 +70,7 @@ export const SettingsSection = React.memo(function SettingsSection() {
 
         <Card>
           <CardHeader className="flex flex-row items-center gap-2">
-            <Server className="size-5 text-emerald-500" />
+            <Server className="size-5 text-primary" />
             <div>
               <CardTitle className="text-base">Service status</CardTitle>
               <CardDescription>Database and model registry.</CardDescription>
@@ -78,7 +78,7 @@ export const SettingsSection = React.memo(function SettingsSection() {
           </CardHeader>
           <CardContent className="space-y-3">
             <div className="flex items-center gap-2 text-sm">
-              <span className={cn("size-2.5 animate-pulse rounded-full", health === undefined ? "bg-zinc-500" : ok ? "bg-emerald-500" : "bg-red-500")} />
+              <span className={cn("size-2.5 animate-pulse rounded-full", health === undefined ? "bg-zinc-500" : ok ? "bg-primary" : "bg-red-500")} />
               <span className="text-foreground">
                 {health === undefined ? "Checking…" : health === null ? "Service unreachable" : ok ? "All checks passed" : "Not ready"}
               </span>
@@ -86,7 +86,7 @@ export const SettingsSection = React.memo(function SettingsSection() {
             {health?.checks && Object.entries(health.checks).map(([name, check]) => (
               <div key={name} className="flex items-center justify-between text-xs text-muted-foreground">
                 <span className="capitalize">{name.replace(/_/g, " ")}</span>
-                <span className={cn("font-mono", check.ok ? "text-emerald-400" : "text-red-400")}>{check.ok ? "ok" : check.detail}</span>
+                <span className={cn("font-mono", check.ok ? "text-primary" : "text-red-400")}>{check.ok ? "ok" : check.detail}</span>
               </div>
             ))}
             <Button variant="outline" size="sm" onClick={probe} disabled={health === undefined}>
@@ -97,7 +97,7 @@ export const SettingsSection = React.memo(function SettingsSection() {
 
         <Card className="lg:col-span-2">
           <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-base"><KeyRound className="size-4 text-emerald-500" /> Change password</CardTitle>
+            <CardTitle className="flex items-center gap-2 text-base"><KeyRound className="size-4 text-primary" /> Change password</CardTitle>
             <CardDescription>Changing it signs out your other sessions.</CardDescription>
           </CardHeader>
           <CardContent>
@@ -115,7 +115,7 @@ export const SettingsSection = React.memo(function SettingsSection() {
                 <Input id="conf" type="password" autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} />
               </div>
               <div className="md:col-span-3">
-                <Button type="submit" disabled={saving || !current || !next} className="bg-emerald-600 text-white hover:bg-emerald-700">
+                <Button type="submit" disabled={saving || !current || !next} className="bg-primary text-primary-foreground hover:bg-primary/90">
                   {saving ? <><Loader2 className="mr-2 size-4 animate-spin" /> Saving…</> : "Update password"}
                 </Button>
               </div>

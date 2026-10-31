@@ -22,7 +22,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-background">
         <div className="flex flex-col items-center gap-3">
-          <div className="w-8 h-8 rounded-full border-2 border-emerald-500/30 border-t-emerald-500 animate-spin" />
+          <div className="w-8 h-8 rounded-full border-2 border-primary/30 border-t-emerald-500 animate-spin" />
           <p className="text-sm text-muted-foreground font-mono animate-pulse">AUTHENTICATING...</p>
         </div>
       </div>

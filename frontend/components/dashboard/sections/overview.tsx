@@ -126,13 +126,13 @@ export const OverviewSection = React.memo(function OverviewSection() {
           </CardContent>
         </Card>
 
-        <Card className="border-emerald-500/30">
+        <Card className="border-primary/30">
           <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-base"><ScanSearch className="size-4 text-emerald-500" /> New assessment</CardTitle>
+            <CardTitle className="flex items-center gap-2 text-base"><ScanSearch className="size-4 text-primary" /> New assessment</CardTitle>
             <CardDescription>Messages, links, emails, screenshots, PDFs and call recordings.</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
-            <Button asChild className="w-full bg-emerald-600 text-white hover:bg-emerald-700">
+            <Button asChild className="w-full bg-primary text-primary-foreground hover:bg-primary/90">
               <Link href="/analyze">Analyse evidence <ArrowRight className="size-4" /></Link>
             </Button>
             <div className="space-y-1.5 text-xs text-muted-foreground">
