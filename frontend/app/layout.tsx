@@ -1,3 +1,4 @@
+import { PwaRegister } from "@/components/pwa-register";
 import type { Metadata } from "next";
 import { Inter, JetBrains_Mono } from "next/font/google";
 import { ThemeProvider } from "@/components/theme-provider";
@@ -53,6 +54,7 @@ export default function RootLayout({
               {children}
             </AuthProvider>
           </div>
+          <PwaRegister />
           <Toaster richColors position="top-right" />
         </ThemeProvider>
       </body>

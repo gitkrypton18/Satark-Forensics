@@ -48,9 +48,10 @@ export function ReportTrendsCard() {
           <div><dt className="text-xs text-muted-foreground">Updated by an officer</dt><dd className="text-xl font-semibold">{data.updated_reports}</dd></div>
           <div><dt className="text-xs text-muted-foreground">Avg hours to first update</dt><dd className="text-xl font-semibold">{data.average_hours_to_first_update ?? "—"}</dd></div>
         </dl>
-        <div className="grid gap-6 md:grid-cols-3">
+        <div className="grid gap-6 md:grid-cols-2 xl:grid-cols-4">
           <Bars title="By scam type" rows={data.by_scam_type} />
           <Bars title="By channel" rows={data.by_channel} />
+          <Bars title="Reported by" rows={data.by_reporter_type.map((r) => ({ label: r.label.replace(/_/g, " "), count: r.count }))} />
           <Bars title="Per week" rows={data.weekly.map((w) => ({ label: w.week, count: w.count }))} />
         </div>
         <p className="text-xs text-muted-foreground">{data.note}</p>

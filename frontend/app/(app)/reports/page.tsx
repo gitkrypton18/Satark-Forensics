@@ -78,6 +78,7 @@ export default function ReportsPage() {
                     <span className="font-mono font-semibold">{r.reference}</span>
                     <Badge variant="outline" className={STYLE[r.status]}>{r.status}</Badge>
                     {r.scam_type && <Badge variant="outline">{r.scam_type}</Badge>}
+                    {r.reporter_type && <Badge variant="outline">{r.reporter_type.replace(/_/g, " ")}</Badge>}
                     {r.risk_level && <Badge variant="outline">{r.risk_level.replace(/_/g, " ")}</Badge>}
                     <span className="font-mono text-xs text-muted-foreground">{formatTime(r.created_at)}</span>
                   </div>

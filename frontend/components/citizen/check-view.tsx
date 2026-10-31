@@ -21,10 +21,10 @@ const LEVEL: Record<RiskLevel, { head: UiKey; actions: UiKey; box: string; icon:
   insufficient_evidence: { head: "levelNone", actions: "doNone", box: "border-zinc-500/40 bg-zinc-500/10 text-zinc-300", icon: ShieldQuestion },
 };
 
-export function CheckView({ lang }: { lang: Lang }) {
+export function CheckView({ lang, initialText = "" }: { lang: Lang; initialText?: string }) {
   const [mode, setMode] = useState<"text" | "file">("text");
   const [kind, setKind] = useState<TextKind>("message");
-  const [text, setText] = useState("");
+  const [text, setText] = useState(initialText);
   const [file, setFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<PublicCheck | null>(null);

@@ -25,6 +25,7 @@ export function CitizenShell({ active, children }: { active: "home" | "check" | 
         </div>
       </header>
       <main id="main-content" className="mx-auto max-w-4xl space-y-6 px-4 py-8">{children(lang)}</main>
+      <footer className="mx-auto max-w-4xl px-4 pb-8 text-xs text-muted-foreground print:hidden"><Link href="/privacy" className="hover:text-foreground">{ui("privacyLink", lang)}</Link></footer>
     </div>
   );
 }

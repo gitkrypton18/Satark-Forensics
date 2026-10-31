@@ -8,8 +8,6 @@ import { Lockup, Logo } from "@/components/brand/logo";
 import {
   LayoutDashboard,
   ScanSearch,
-  History,
-  FolderOpen,
   Inbox,
   Megaphone,
   GitFork,
@@ -39,9 +37,7 @@ const navItems: { id: Section; label: string; icon: React.ElementType; adminOnly
   { id: "reports", label: "Citizen Reports", icon: Inbox, adminOnly: true },
   { id: "advisories", label: "Public Alerts", icon: Megaphone, adminOnly: true },
   { id: "analyze", label: "Check a Message", icon: ScanSearch },
-  { id: "history", label: "My Checks", icon: History },
   { id: "ingest-dataset", label: "Bulk Check", icon: FileSpreadsheet },
-  { id: "cases", label: "Cases", icon: FolderOpen },
   { id: "graph", label: "Link Graph", icon: GitFork },
   { id: "users", label: "Office Staff", icon: Users, adminOnly: true },
   { id: "audit", label: "Audit Log", icon: ScrollText, adminOnly: true },

@@ -1,12 +1,13 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { ExternalLink, Phone } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { api } from "@/lib/api";
-import { SCAM_CARDS, cardName, ui, type Lang } from "@/lib/citizen-content";
+import { SCAM_CARDS, cardName, ui, type Lang, type UiKey } from "@/lib/citizen-content";
 
 const field = "h-9 w-full rounded-md border border-input bg-background px-2 text-sm";
 
@@ -18,6 +19,7 @@ export function ReportForm({ lang }: { lang: Lang }) {
   const [amount, setAmount] = useState("");
   const [details, setDetails] = useState("");
   const [contact, setContact] = useState("");
+  const [reporter, setReporter] = useState("");
   const [consent, setConsent] = useState(false);
   const [sending, setSending] = useState(false);
   const [reference, setReference] = useState<string | null>(null);
@@ -31,7 +33,7 @@ export function ReportForm({ lang }: { lang: Lang }) {
     try {
       const sent = await api.sendReport({
         consent: true, kind: null, risk_level: null, scam_type: scamType || null,
-        incident_when: when, channel: how, amount_lost: amount.replace(/[^\d.,]/g, ""), details, indicators: [], contact,
+        incident_when: when, channel: how, amount_lost: amount.replace(/[^\d.,]/g, ""), details, indicators: [], contact, reporter_type: reporter,
       });
       setReference(sent.reference);
     } catch {
@@ -65,6 +67,13 @@ export function ReportForm({ lang }: { lang: Lang }) {
                 {SCAM_CARDS.map((card) => <option key={card.id} value={card.label}>{cardName(card, lang)}</option>)}
               </select>
             </label>
+            <label className="block space-y-1">
+              <span className="text-xs text-muted-foreground">{ui("reporterLabel", lang)}</span>
+              <select className={field} value={reporter} onChange={(e) => setReporter(e.target.value)}>
+                <option value="">{ui("rep_none", lang)}</option>
+                {(["citizen", "student", "government_employee", "organisation", "other"] as const).map((r) => <option key={r} value={r}>{ui(`rep_${r}` as UiKey, lang)}</option>)}
+              </select>
+            </label>
             <div className="grid gap-3 sm:grid-cols-3">
               <label className="space-y-1"><span className="text-xs text-muted-foreground">{ui("when", lang)}</span><input className={field} maxLength={100} value={when} onChange={(e) => setWhen(e.target.value)} /></label>
               <label className="space-y-1"><span className="text-xs text-muted-foreground">{ui("how", lang)}</span><input className={field} maxLength={100} value={how} onChange={(e) => setHow(e.target.value)} /></label>
@@ -80,7 +89,7 @@ export function ReportForm({ lang }: { lang: Lang }) {
                 <span>{ui("consent", lang)}</span>
               </label>
               <Button size="sm" onClick={send} disabled={!consent || sending}>{sending ? ui("sending", lang) : ui("sendReport", lang)}</Button>
-              <p className="text-xs text-muted-foreground">{ui("notPolice", lang)}</p>
+              <p className="text-xs text-muted-foreground">{ui("notPolice", lang)} <Link href="/privacy" className="text-primary hover:underline">{ui("privacyLink", lang)}</Link></p>
             </div>
           </>
         )}

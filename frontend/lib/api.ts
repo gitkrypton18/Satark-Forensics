@@ -282,6 +282,7 @@ export interface ReportInput {
   details: string;
   indicators: string[];
   contact: string;
+  reporter_type?: string;
 }
 
 export interface CitizenReport extends Omit<ReportInput, "consent"> {
@@ -325,6 +326,7 @@ export interface ReportTrends {
   reports_with_a_loss_stated: number;
   by_scam_type: { label: string; count: number }[];
   by_channel: { label: string; count: number }[];
+  by_reporter_type: { label: string; count: number }[];
   by_status: Partial<Record<ReportStatus, number>>;
   weekly: { week: string; count: number }[];
   average_hours_to_first_update: number | null;
