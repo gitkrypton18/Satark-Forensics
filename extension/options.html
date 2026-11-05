@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Satark Shield settings</title><link rel="stylesheet" href="ui.css"></head>
+<body><main style="max-width:560px;margin:0 auto">
+  <h1>Settings</h1>
+  <div class="card">
+    <label for="api" class="sub">Satark service address</label>
+    <input type="text" id="api" inputmode="url" autocomplete="off">
+    <p class="sub">Local default is http://127.0.0.1:8000. Any other address asks the browser for permission.</p>
+    <label for="lang" class="sub">Language</label>
+    <select id="lang"><option value="en">English</option><option value="hi">हिन्दी (unreviewed)</option><option value="gu">ગુજરાતી (unreviewed)</option></select>
+    <p><label><input type="checkbox" id="protect"> Warn me before I open a high-risk site</label></p>
+    <p class="sub">Off by default. When on, the address of each site you open (without query or fragment) is sent to the service you configured above, except well-known sites. Nothing is opened for you.</p>
+    <button class="primary" id="save">Save</button> <span class="sub" id="status" aria-live="polite"></span>
+  </div>
+</main><script type="module" src="options.js"></script></body>
+</html>

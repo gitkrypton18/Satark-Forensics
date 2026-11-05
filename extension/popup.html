@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Satark Shield</title>
+  <link rel="stylesheet" href="ui.css">
+</head>
+<body>
+<main>
+  <div class="row" style="justify-content:space-between">
+    <div><h1>Satark Shield</h1><div class="sub" id="tag"></div></div>
+    <a id="settings" href="options.html" target="_blank" rel="noopener"></a>
+  </div>
+  <div class="tabs" role="tablist" aria-label="Check type">
+    <button role="tab" id="tab-page" aria-selected="true" aria-controls="p-page"></button>
+    <button role="tab" id="tab-text" aria-selected="false" aria-controls="p-text" tabindex="-1"></button>
+    <button role="tab" id="tab-links" aria-selected="false" aria-controls="p-links" tabindex="-1" hidden></button>
+  </div>
+
+  <section id="p-page" role="tabpanel" aria-labelledby="tab-page">
+    <div class="card"><div class="sub" id="current">—</div><p class="sub" id="privacy"></p>
+      <button class="primary" id="go-page"></button></div>
+  </section>
+  <section id="p-text" role="tabpanel" aria-labelledby="tab-text" hidden>
+    <div class="card"><label class="sub" for="msg" id="paste"></label><textarea id="msg" maxlength="4000"></textarea>
+      <button class="primary" id="go-text" style="margin-top:8px"></button></div>
+  </section>
+  <section id="p-links" role="tabpanel" aria-labelledby="tab-links" hidden>
+    <div class="card"><button class="primary" id="go-links"></button><div id="links"></div></div>
+  </section>
+
+  <div id="out" aria-live="polite"></div>
+  <div class="row wrap" id="actions" hidden style="margin-top:10px">
+    <a id="report" href="https://cybercrime.gov.in" target="_blank" rel="noopener"></a>
+    <button id="wrong"></button>
+  </div>
+</main>
+<script type="module" src="popup.js"></script>
+</body>
+</html>
