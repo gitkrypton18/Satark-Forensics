@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Only used when the person taps "Scan my SMS inbox". Google Play restricts this permission; see docs/MOBILE.md. -->
+    <uses-permission android:name="android.permission.READ_SMS" />
+    <!-- Lets the "This phone" tab list every installed app to examine it (and shows which watched apps are installed). Google Play restricts this permission; see docs/MOBILE.md. -->
+    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
+    <!-- Optional: only used if the person switches on "All files access" to scan shared storage for scam installers. -->
+    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
+
+    <application
+        android:allowBackup="false"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher"
+        android:label="Satark Shield"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.Satark">
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:theme="@style/Theme.Satark.Starting"
+            android:windowSoftInputMode="stateHidden|adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- Appears in the Share menu of any app: "Check with Satark". Nothing is sent until this screen runs the check. -->
+        <activity
+            android:name=".ShareActivity"
+            android:exported="true"
+            android:label="Check with Satark"
+            android:theme="@style/Theme.Satark">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity>
+
+        <!-- Notification access is granted by the person in system settings; the service does nothing before that. -->
+        <service
+            android:name=".ShieldListener"
+            android:exported="true"
+            android:label="Satark Shield"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+
+        <receiver android:name=".ActionReceiver" android:exported="false" />
+
+        <!-- Shares the PDF report through the system share sheet; nothing else is exposed. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.files"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/file_paths" />
+        </provider>
+    </application>
+</manifest>
