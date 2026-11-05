@@ -116,6 +116,19 @@ def test_production_requires_a_strong_secret(monkeypatch):
         auth_service.validate_config()
 
 
+def test_production_refuses_to_start_with_a_non_secure_session_cookie(monkeypatch):
+    monkeypatch.setattr(settings, "app_env", "production")
+    monkeypatch.setattr(settings, "auth_secret", "s" * 40)
+    monkeypatch.setattr(settings, "cookie_secure", False)
+    with pytest.raises(RuntimeError, match="COOKIE_SECURE"):
+        auth_service.validate_config()
+    monkeypatch.setattr(settings, "cookie_secure", True)
+    auth_service.validate_config()          # secure cookie plus a strong secret is accepted
+    monkeypatch.setattr(settings, "app_env", "development")
+    monkeypatch.setattr(settings, "cookie_secure", False)
+    auth_service.validate_config()          # local development over HTTP is unaffected
+
+
 def test_production_hashing_cost_is_not_weakened():
     """The test suite lowers the iteration count for speed; the shipped value must stay high."""
     source = (Path(__file__).parents[1] / "app/services/auth_service.py").read_text(encoding="utf-8")
@@ -131,7 +144,8 @@ def test_protected_routes_need_a_token(users):
     assert client.get("/api/v1/auth/me", headers={"Authorization": "Bearer junk"}).status_code == 401
 
 
-def test_first_account_is_admin_then_signup_closes(users):
+def test_first_account_is_admin_then_signup_closes(users, monkeypatch):
+    monkeypatch.setattr(settings, "auth_allow_signup", False)  # do not depend on the local .env
     first = register("owner")
     assert first.status_code == 201 and first.json()["user"]["role"] == "admin"
     assert register("second").status_code == 403  # AUTH_ALLOW_SIGNUP is off

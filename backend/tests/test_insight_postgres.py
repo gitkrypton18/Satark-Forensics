@@ -153,8 +153,10 @@ def test_tree_has_deterministic_labels_and_an_llm_can_annotate_it(world, monkeyp
     assert root["role"] == "Link" and "2 analyses" in root["suspicion"]
     monkeypatch.setenv("COPILOT_LLM_ENABLED", "true")
     monkeypatch.setenv("GEMINI_API_KEY_1", "test-key")
+    monkeypatch.setenv("COPILOT_LLM_PROVIDERS", "gemini")   # the canned reply below is Gemini-shaped; ignore any real keys in the environment
     import httpx
-    reply = {"annotations": {root["id"]: {"role": "Reused phishing link", "suspicion": "Appears in 2 analyses."}, "bogus-id": {"role": "x", "suspicion": "y"}},
+    opaque = f"n{tree['nodes'].index(root) + 1}"   # the provider only ever sees opaque ids, never phone numbers or links
+    reply = {"annotations": {opaque: {"role": "Reused phishing link", "suspicion": "Appears in 2 analyses."}, "bogus-id": {"role": "x", "suspicion": "y"}},
              "narrative": "A link seen in 2 analyses connects the items."}
     import json
     monkeypatch.setattr(copilot_llm, "_post", lambda *a: httpx.Response(200, json={"candidates": [{"content": {"parts": [{"text": json.dumps(reply)}]}}]}))
@@ -175,3 +177,72 @@ def test_public_help_endpoint_needs_no_sign_in(world):
     assert got.status_code == 200 and got.json()["matched"] and "1930" in got.json()["answer"]
     assert pub.post("/api/v1/public/help", json={"question": "x", "language": "xx"}).status_code == 422
     assert len(pub.get("/api/v1/public/help/suggestions?language=hi").json()) == 6
+
+
+def test_insight_overview_counts_trend_and_scope(world):
+    ingest(world)
+    ov = world.get("/api/v1/insight/overview").json()
+    assert ov["kpis"]["analyses"] == 3 and ov["kpis"]["by_level"]["high"] == 2 and ov["kpis"]["reused_indicators"] == 1
+    assert len(ov["trend"]) == ov["period_days"] and sum(d["high"] for d in ov["trend"]) == 2
+    assert len(ov["heatmap"]["cells"]) == 7 and all(len(row) == 24 for row in ov["heatmap"]["cells"])
+    assert sum(sum(row) for row in ov["heatmap"]["cells"]) == 2 and ov["heatmap"]["max"] >= 1
+    assert ov["scam_types"][0] == {"label": "Fake KYC", "count": 2, "high": 2}
+    assert ov["reports"] is None and ov["hubs"][0]["analyses"] == 2
+    assert len(ov["campaigns"]) == 1 and ov["campaigns"][0]["analyses"] == 2 and ov["campaigns"][0]["status"] == "proposed"
+    assert "analyst to confirm" in ov["meaning"]
+    wide = world.get("/api/v1/insight/overview?scope=all").json()
+    assert wide["reports"]["total"] == 0 and wide["kpis"]["reports_new"] == 0
+
+
+def test_insight_overview_is_scoped_to_the_signed_in_analyst(world):
+    ingest(world)
+    other = second_user(world)
+    assert other.get("/api/v1/insight/overview").json()["kpis"]["analyses"] == 0
+    assert other.get("/api/v1/insight/overview?scope=all").status_code == 403
+
+
+def test_job_list_summaries_carry_scam_type_source_and_indicator_count(world):
+    ingest(world)
+    rows = world.get("/api/v1/jobs?limit=10").json()
+    kyc = [r for r in rows if r["scam_type"] == "Fake KYC"]
+    assert len(kyc) == 2 and all(r["source"] == "analyst" and r["indicator_count"] == 1 and r["decision"] is None for r in kyc)
+
+
+def test_copilot_briefing_separates_stored_facts_from_inferences(world):
+    out = ingest(world)
+    ask = lambda body: world.post("/api/v1/copilot/query", json=body, headers=CSRF).json()
+    link = ask({"question": "tell me about http://kyc-update.example/login"})
+    b = link["briefing"]
+    assert any("2 analysis" in v for v in b["verified"]) and any("Fake KYC" in i for i in b["inferred"]) and any("not who is behind" in m for m in b["missing"])
+    assert "2 of the 2 items are rated high risk" in link["answer"]
+    job_id = out["job_ids"][0]
+    named = ask({"question": f"explain {job_id}"})
+    assert named["briefing"]["verified"][0].startswith("Submitted") and any("Signal" in v or "No signal" in v or "signals" in v for v in named["briefing"]["verified"])
+    # a question that names nothing is about the item the person has open
+    context = ask({"question": "why is this rated like that?", "context": f"job:{job_id}"})
+    assert context["intent"] == "entity" and context["records"][0]["id"] == job_id and context["briefing"]["inferred"]
+    graph_ctx = ask({"question": "what is this?", "context": "url:http://kyc-update.example/login"})
+    assert graph_ctx["intent"] == "entity" and "kyc-update.example" in graph_ctx["answer"]
+    assert world.post("/api/v1/copilot/query", json={"question": "x", "context": "y" * 301}, headers=CSRF).status_code == 422
+    other = second_user(world)
+    assert "could not find" in other.post("/api/v1/copilot/query", json={"question": "why?", "context": f"job:{job_id}"}, headers=CSRF).json()["answer"].lower()
+
+
+def test_incident_report_pdf_and_hash_manifest(world):
+    from app.services import incident_report
+    out = ingest(world)
+    job_id = out["job_ids"][0]
+    manifest = world.get(f"/api/v1/jobs/{job_id}/manifest").json()
+    stored = world.get(f"/api/v1/jobs/{job_id}").json()["result"]
+    assert manifest["result_sha256"] == incident_report.sha256(stored) and len(manifest["request_sha256"]) == 64
+    assert manifest["job_id"] == job_id and "keys sorted" in manifest["canonicalisation"] and "text" not in manifest
+    pdf = world.get(f"/api/v1/jobs/{job_id}/report.pdf")
+    assert pdf.status_code == 200 and pdf.content.startswith(b"%PDF") and pdf.headers["cache-control"] == "private, no-store"
+    intel = world.get("/api/v1/insight/report.pdf")
+    assert intel.status_code == 200 and intel.content.startswith(b"%PDF")
+    assert world.get("/api/v1/insight/report.pdf?scope=all").status_code == 200
+    other = second_user(world)
+    assert other.get(f"/api/v1/jobs/{job_id}/manifest").status_code == 404 and other.get(f"/api/v1/jobs/{job_id}/report.pdf").status_code == 404
+    assert other.get("/api/v1/insight/report.pdf?scope=all").status_code == 403
+    actions = {a["action"] for a in world.get("/api/v1/audit?limit=50").json()}
+    assert {"incident.report", "insight.report"} <= actions

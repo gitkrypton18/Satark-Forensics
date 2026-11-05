@@ -8,6 +8,7 @@ from pathlib import Path
 from fastapi import Request
 
 from app.core.config import settings
+from app.services import media_limits
 
 # extension -> (analysis kind, magic-byte check)
 _ALLOWED = {
@@ -48,6 +49,10 @@ def validate_upload(filename: str | None, data: bytes) -> tuple[str, str]:
     limit = settings.max_audio_upload_bytes if kind == "audio" else settings.max_upload_bytes
     if len(data) > limit:
         raise UploadRejected(f"File exceeds {limit} byte limit", 413)
+    try:
+        media_limits.check(kind, data)
+    except media_limits.MediaTooCostly as error:
+        raise UploadRejected(str(error), 413)
     return kind, suffix
 
 
@@ -75,7 +80,12 @@ def save_durable(filename: str | None, data: bytes) -> tuple[str, str, str]:
     directory = Path(settings.upload_dir)
     directory.mkdir(parents=True, exist_ok=True)
     target = directory / f"{digest}{suffix}"
-    if not target.exists():
+    if target.exists():
+        try:
+            os.utime(target)    # reused: restart the grace period so a concurrent clean-up leaves it alone
+        except OSError:
+            pass
+    else:
         descriptor, temporary = tempfile.mkstemp(dir=directory, suffix=".part")
         try:
             with os.fdopen(descriptor, "wb") as handle:

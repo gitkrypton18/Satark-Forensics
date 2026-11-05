@@ -46,6 +46,13 @@ def validate_config() -> None:
         raise RuntimeError("AUTH_SECRET must be set when APP_ENV=production")
     if settings.auth_secret and len(settings.auth_secret) < 32:
         raise RuntimeError("AUTH_SECRET must be at least 32 characters")
+    if settings.app_env == "production":
+        # The session cookie carries a signed login; over plain HTTP it would travel readable.
+        if not settings.cookie_secure:
+            raise RuntimeError("COOKIE_SECURE must be true when APP_ENV=production (serve the site over HTTPS)")
+        if not settings.frontend_origin.lower().startswith("https://"):
+            logger.warning("FRONTEND_ORIGIN %s is not https; browsers will not send the secure session cookie over it",
+                           settings.frontend_origin)
 
 
 def _secret() -> bytes:

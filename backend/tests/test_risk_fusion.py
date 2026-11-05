@@ -143,9 +143,12 @@ def test_network_findings_and_the_limitation_wording_follow_what_was_actually_ch
 
 
 def test_url_structure_signals_are_weak_and_deduplicated():
-    urls = [{"type": "url", "normalized": u} for u in ("http://192.168.0.9/login", "http://10.1.1.1/x", "http://xn--pypal-4ve.com/", "http://u:p@a.example/")]
+    urls = [{"type": "url", "normalized": u} for u in ("http://192.168.0.9/login", "http://10.1.1.1/x", "http://xn--e1afmkfd.example/", "http://u:p@a.example/")]
     out = fuse({"kind": "message", "components": {}, "observed_indicators": urls})
-    assert codes(out) == {"url_ip_host", "url_punycode_host", "url_embedded_credentials"} and out["risk_level"] == "low"
+    structure = {"url_ip_host", "url_punycode_host", "url_embedded_credentials"}
+    assert structure <= codes(out) and out["risk_level"] == "low"
+    names = [s["code"] for s in out["signals"]]
+    assert all(names.count(code) == 1 for code in structure)
 
 
 def test_rule_hit_is_its_own_evidence_family():

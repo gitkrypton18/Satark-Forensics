@@ -1,3 +1,4 @@
+import asyncio
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -7,7 +8,7 @@ from starlette.concurrency import run_in_threadpool
 from app.api.deps import client_ip, current_user
 from app.core.config import settings
 from app.core.ratelimit import rate_limit
-from app.services import analysis_service, audit_store, ml_service
+from app.services import analysis_service, audit_store, media_limits, ml_service
 from app.services.file_ingestion import (
     UploadRejected, read_limited, reject_oversized_request, stored_upload,
 )
@@ -44,7 +45,12 @@ async def analyze(request: Request, user: dict = Depends(current_user)) -> dict:
                 raise HTTPException(422, "multipart request requires a 'file' part")
             with stored_upload(upload.filename, await read_limited(upload)) as (kind, path):
                 # Only the server-created temp path and a fixed kind are passed on.
-                return await run_in_threadpool(_run, {"kind": kind, "path": path})
+                try:
+                    return await media_limits.run_bounded(_run, {"kind": kind, "path": path}, timeout=settings.media_timeout_seconds)
+                except media_limits.MediaBusy as busy:
+                    raise HTTPException(503, str(busy), headers={"Retry-After": "30"})
+                except asyncio.TimeoutError:
+                    raise HTTPException(504, "The file took too long to check. Try a smaller or shorter file.")
     except UploadRejected as error:
         raise HTTPException(error.status, str(error))
     try:

@@ -150,6 +150,15 @@ def recover() -> list[dict]:
     return [{"id": row[0], "request": row[1]} for row in rows]
 
 
+def queued(limit: int, exclude: list[UUID]) -> list[dict]:
+    """Oldest jobs still waiting in the database, skipping ones already handed to the workers."""
+    with _connect() as connection:
+        rows = connection.execute(
+            "SELECT id,request FROM analysis_jobs WHERE status='queued' AND NOT (id = ANY(%s::uuid[])) ORDER BY created_at LIMIT %s",
+            (list(exclude), limit)).fetchall()
+    return [{"id": row[0], "request": row[1]} for row in rows]
+
+
 def get(job_id: UUID) -> dict | None:
     with _connect() as connection:
         row = connection.execute(
@@ -160,11 +169,24 @@ def get(job_id: UUID) -> dict | None:
 
 def list_jobs(owner: str | None, limit: int = 50) -> list[dict]:
     """Recent jobs as light summaries (no request or full result). owner=None lists all."""
+    from app.services import case_store   # the summary shows the latest analyst decision; creating its table is idempotent
+    case_store.ensure_schema()
     where, args = ("WHERE owner=%s", (owner, limit)) if owner else ("", (limit,))
     with _connect() as connection:
         rows = connection.execute(
             f"""SELECT id,status,owner,created_at,finished_at,request->>'kind',
-                       result->'risk_assessment'->>'risk_level'
+                       result->'risk_assessment'->>'risk_level',
+                       result->'components'->'intent'->'predictions'->0->>'label',
+                       coalesce(request->>'source_app', request->>'source','analyst'),
+                       coalesce(jsonb_array_length(result->'observed_indicators'),0),
+                       (SELECT d.decision FROM decisions d WHERE d.job_id=analysis_jobs.id ORDER BY d.created_at DESC LIMIT 1)
                 FROM analysis_jobs {where} ORDER BY created_at DESC LIMIT %s""", args).fetchall()
-    keys = ("id", "status", "owner", "created_at", "finished_at", "kind", "risk_level")
+    keys = ("id", "status", "owner", "created_at", "finished_at", "kind", "risk_level", "scam_type", "source", "indicator_count", "decision")
     return [dict(zip(keys, row)) for row in rows]
+
+
+def queue_depth() -> dict:
+    """Jobs waiting or running, for the operator metrics endpoint."""
+    with _connect() as connection:
+        rows = connection.execute("SELECT status, count(*) FROM analysis_jobs WHERE status IN ('queued','running') GROUP BY status").fetchall()
+    return {status: count for status, count in rows}

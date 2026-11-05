@@ -4,6 +4,7 @@ Same analysis as the investigator workflow, minus everything that persists or re
 saved evidence (uploads use a temp file that is deleted), no live link checks. The answer is reshaped for a
 non-expert: a plain level, the main reasons, and what to do.
 """
+import asyncio
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
@@ -14,7 +15,7 @@ from app.api.deps import client_ip, current_user
 from app.api.routes.analyze import _run
 from app.core.config import settings
 from app.core.ratelimit import rate_limit
-from app.services import audit_store, public_store
+from app.services import audit_store, identifier_check, media_limits, public_store, result_cache, url_insights
 from app.services.file_ingestion import UploadRejected, read_limited, reject_oversized_request, stored_upload
 
 router = APIRouter()
@@ -28,7 +29,7 @@ class PublicText(BaseModel):
 
 class PublicEvent(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    event: Literal["report_opened", "report_copied"]
+    event: Literal["report_opened", "report_copied", "feedback_false_alarm", "feedback_missed"]
     kind: str | None = None
     risk_level: str | None = None
     scam_type: str | None = None
@@ -42,15 +43,39 @@ def citizen_view(result: dict) -> dict:
     if prediction.get("label") and prediction["label"] not in ("Legitimate / Benign", "General Spam / Telemarketing"):
         intent = prediction["label"]
     media = result.get("media") or {}
+    reasons = assessment["reasons"][:5]
+    checks, trusted_owner = [], None
+    if result.get("kind") == "url":
+        urls = [i.get("normalized") or i.get("value") for i in result.get("observed_indicators", []) if i.get("type") == "url"]
+        target = urls[0] if urls else (result.get("text") or "").strip().split()[0:1]
+        target = target if isinstance(target, str) else (target[0] if target else "")
+        if target:
+            insight = url_insights.analyse(target)
+            checks, trusted_owner = insight["checks"], insight["owner"]
+            if assessment["risk_level"] == "insufficient_evidence":
+                flagged = [c for c in checks if c["status"] in ("warn", "note") and c["label"] != "Whose domain"]
+                reasons = [
+                    ("Only the domain name was recognised. The page itself was not inspected."
+                     if trusted_owner else
+                     "No sign of imitation or an odd address, but we cannot tell who runs this site.")
+                ] + [c["detail"] for c in flagged]
     return {
         "level": assessment["risk_level"],
-        "reasons": assessment["reasons"][:5],
+        "reasons": reasons,
+        "score": assessment.get("score"),
+        "recommended_action": assessment.get("recommended_action"),
+        "engine_version": assessment.get("engine_version"),
+        "checks": checks,
+        "trusted_owner": trusted_owner,
         "scam_type": intent,
         "kind": result.get("kind"),
         "indicators": [{"type": i["type"], "value": i["value"]} for i in result.get("observed_indicators", [])][:20],
         "qr_codes": [{"kind": c["kind"], "payload": c["payload"]} for c in (media.get("qr") or {}).get("codes", [])][:10],
         "header_flags": [f["detail"] for f in (media.get("headers") or {}).get("flags", []) if f["code"] != "no_dkim_signature"][:6],
         "limitations": assessment["limitations"],
+        # which kinds of evidence fired, so a client can say "language rules + model" without exposing internals
+        "evidence": [{"source": s["source"], "family": s["family"], "strength": s["strength"]}
+                     for s in assessment.get("signals", [])][:12],
         "review_required": bool(result.get("review_required")),
         "stored": False,
     }
@@ -59,6 +84,21 @@ def citizen_view(result: dict) -> dict:
 def _finish(result: dict, kind: str) -> dict:
     view = citizen_view(result)
     public_store.record("check", kind, view["level"], view["scam_type"])
+    return view
+
+
+async def _checked_view(kind: str, text: str) -> dict:
+    """The citizen answer for a text or link: from the short in-memory cache, else analysed with a time limit."""
+    cache_key = result_cache.key(kind, text)
+    cached = result_cache.get(cache_key)
+    if cached is not None:
+        return cached
+    try:
+        result = await asyncio.wait_for(run_in_threadpool(_run, {"kind": kind, "text": text}), settings.analysis_timeout_seconds)
+    except asyncio.TimeoutError:
+        raise HTTPException(504, "The check took too long. Please try again.")
+    view = citizen_view(result)
+    result_cache.put(cache_key, view)
     return view
 
 
@@ -73,7 +113,13 @@ async def public_check(request: Request) -> dict:
             if upload is None or not hasattr(upload, "read"):
                 raise HTTPException(422, "multipart request requires a 'file' part")
             with stored_upload(upload.filename, await read_limited(upload)) as (kind, path):
-                return _finish(await run_in_threadpool(_run, {"kind": kind, "path": path}), kind)
+                try:
+                    result = await media_limits.run_bounded(_run, {"kind": kind, "path": path}, timeout=settings.media_timeout_seconds)
+                except media_limits.MediaBusy as busy:
+                    raise HTTPException(503, str(busy), headers={"Retry-After": "30"})
+                except asyncio.TimeoutError:
+                    raise HTTPException(504, "The file took too long to check. Try a smaller or shorter file.")
+                return _finish(result, kind)
     except UploadRejected as error:
         raise HTTPException(error.status, str(error))
     try:
@@ -82,7 +128,64 @@ async def public_check(request: Request) -> dict:
         raise HTTPException(422, f"Invalid request: {type(error).__name__}")
     if len(body.text) > settings.max_text_chars:
         raise HTTPException(413, f"text exceeds {settings.max_text_chars} characters")
-    return _finish(await run_in_threadpool(_run, {"kind": body.kind, "text": body.text}), body.kind)
+    view = await _checked_view(body.kind, body.text)
+    public_store.record("check", body.kind, view["level"], view["scam_type"])
+    return view
+
+
+class BatchItem(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    kind: Literal["message", "url"]
+    text: str = Field(min_length=1, max_length=2000)
+
+
+class BatchIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    items: list[BatchItem] = Field(min_length=1, max_length=25)
+
+
+@router.post("/public/check-batch", dependencies=[Depends(rate_limit)])
+async def public_check_batch(request: Request) -> dict:
+    """Up to 25 short messages or links in one request (inbox scan, link lists). One rate-limit hit, nothing stored."""
+    if not settings.public_check_enabled:
+        raise HTTPException(404, "Not found")
+    try:
+        body = BatchIn.model_validate(await request.json())
+    except (ValidationError, ValueError) as error:
+        raise HTTPException(422, f"Invalid request: {type(error).__name__}")
+    results = []
+    try:
+        # One budget for the whole request, so 25 slow items cannot hold a worker for 25 times the single-check limit.
+        async with asyncio.timeout(settings.batch_timeout_seconds):
+            for item in body.items:
+                view = await _checked_view(item.kind, item.text)
+                results.append(
+                    {k: view[k] for k in ("level", "score", "reasons", "scam_type", "kind", "evidence", "recommended_action")})
+    except TimeoutError:
+        raise HTTPException(504, "The batch took too long. Send fewer items.")
+    public_store.record("check", "message", max((r["level"] for r in results), key=("insufficient_evidence", "low", "medium", "high").index), None)
+    return {"results": results}
+
+
+class LookupIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    kind: Literal["phone", "sender", "upi"]
+    value: str = Field(min_length=2, max_length=80)
+    claim: Literal["none", "bank", "police_or_government", "courier", "prize_or_job", "family_or_friend"] = "none"
+
+
+@router.post("/public/lookup", dependencies=[Depends(rate_limit)])
+async def public_lookup(request: Request) -> dict:
+    """Checks the form of a phone number, SMS sender ID or UPI ID against what it claims to be. Nothing is stored."""
+    if not settings.public_check_enabled:
+        raise HTTPException(404, "Not found")
+    try:
+        body = LookupIn.model_validate(await request.json())
+    except (ValidationError, ValueError) as error:
+        raise HTTPException(422, f"Invalid request: {type(error).__name__}")
+    result = identifier_check.lookup(body.kind, body.value, body.claim)
+    public_store.record("check", None, result["level"], None)
+    return result
 
 
 class ReportIn(BaseModel):

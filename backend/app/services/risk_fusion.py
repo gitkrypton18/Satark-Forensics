@@ -9,7 +9,10 @@ import ipaddress
 from typing import Any
 from urllib.parse import urlsplit
 
+from app.services import trusted_domains, url_insights
+
 BASIS = "deterministic_rules_v2"
+VERSION = "risk_fusion_v3"
 
 
 POSITIVE_LABEL = {"message": "scam", "transcript": "scam", "email": "unwanted"}
@@ -134,8 +137,30 @@ def _network_signals(result: dict) -> list[dict]:
     return out
 
 
+def _domain_signals(result: dict) -> list[dict]:
+    """Imitation of known names, shorteners, free hosting, risky endings: from url_insights, one signal per kind."""
+    out, seen = [], set()
+    for url in _observed_urls(result)[:10]:
+        for code, strength, text in url_insights.analyse(url)["signals"]:
+            if code not in seen:
+                seen.add(code)
+                out.append(_signal(code, "rules", text, strength, family="domain", url=url))
+    return out
+
+
+def _input_signals(result: dict) -> list[dict]:
+    flags = result.get("normalisation") or []
+    out = []
+    if "hidden_characters" in flags:
+        out.append(_signal("input_hidden_characters", "rules", "The text contains invisible characters, a trick used to slip past filters", "weak", family="input"))
+    if "defanged_link" in flags or "spaced_scheme" in flags:
+        out.append(_signal("input_obfuscated_link", "rules", "A link is written in a disguised form (for example hxxp or [.])", "weak", family="input"))
+    return out
+
+
 def _collect(result: dict) -> list[dict]:
-    signals: list[dict] = _url_structure(result) + _header_signals(result) + _qr_signals(result) + _network_signals(result)
+    signals: list[dict] = _input_signals(result) + (_url_structure(result) + _domain_signals(result) + _header_signals(result)
+                           + _qr_signals(result) + _network_signals(result))
     components = result.get("components", {})
     kind = result.get("kind")
     if (result.get("media") or {}).get("text_source") in TEXT_MODEL_SOURCES_IGNORED:
@@ -178,7 +203,7 @@ def _collect(result: dict) -> list[dict]:
 
     urls = components.get("urls")
     if urls:
-        flagged = [p for p in urls["predictions"] if p["label"] == "phishing"]
+        flagged = _untrusted_flagged(result, urls)
         if flagged:
             signals.append(_signal("url_model_phishing", "model",
                                    "URL has phishing-like lexical patterns", "moderate",
@@ -190,7 +215,40 @@ def _collect(result: dict) -> list[dict]:
         for signal in signals:
             if signal["source"] == "model" and signal["family"] == "text" and signal["strength"] == "moderate":
                 signal["strength"] = "weak"
+    elif _only_official_links(result) and not any(s["source"] in ("rule", "rules") for s in signals):
+        # A delivery or bank notice whose only link is the owner's own site is the intent head's other familiar false
+        # alarm. Without a rule hit or a link oddity, its text-model signals are kept but only as weak evidence.
+        for signal in signals:
+            if signal["source"] == "model" and signal["family"] == "text" and signal["strength"] == "moderate":
+                signal["strength"] = "weak"
     return signals
+
+
+def _only_official_links(result: dict) -> bool:
+    urls = _observed_urls(result)
+    return bool(urls) and all(trusted_domains.is_trusted(u) for u in urls)
+
+
+def _observed_urls(result: dict) -> list[str]:
+    return [i.get("normalized") or i.get("value") or "" for i in result.get("observed_indicators", []) if i.get("type") == "url"]
+
+
+def _untrusted_flagged(result: dict, urls: dict) -> list[dict]:
+    """URL-model positives, minus links to hosts only their owner can control (see trusted_domains)."""
+    predictions = urls["predictions"]
+    observed = _observed_urls(result)
+    flagged = [(index, p) for index, p in enumerate(predictions) if p["label"] == "phishing"]
+    if not observed:
+        return [p for _, p in flagged]
+    if len(observed) == len(predictions):
+        return [p for index, p in flagged if not trusted_domains.is_trusted(observed[index])]
+    # Alignment unknown: only drop the signal when every link in the message is trusted.
+    return [] if all(trusted_domains.is_trusted(u) for u in observed) else [p for _, p in flagged]
+
+
+def _trusted_links_noted(result: dict) -> bool:
+    observed = _observed_urls(result)
+    return any(trusted_domains.is_trusted(u) for u in observed)
 
 
 def _is_plain_otp_notice(result: dict) -> bool:
@@ -230,6 +288,8 @@ def _limitations(result: dict, signals: list[dict]) -> list[str]:
         limitations.append("Language is uncertain or outside validated English/Hindi coverage.")
     if any(s["code"] == "scam_intent" and s["evidence"].get("label") == "OTP / Credential Theft" for s in signals):
         limitations.append("OTP detection has known false positives on legitimate OTP/bank messages; verify the sender.")
+    if _trusted_links_noted(result):
+        limitations.append("Links to well-known official domains (for example government, bank or large-platform sites) were not scored by the link model. That says nothing about the message around them: a scam can still point to a real site, so judge the request itself.")
     if _is_plain_otp_notice(result):
         limitations.append("This reads like a standard one-time-password notice (it tells you not to share the code), so the model alerts were reduced to weak evidence. Only use the code yourself, and never read it out to anyone who contacts you.")
     if _transcript_model_unusable(result):
@@ -249,11 +309,24 @@ def _limitations(result: dict, signals: list[dict]) -> list[str]:
 def fuse(result: dict) -> dict:
     signals = _collect(result)
     level = _level(signals)
-    reasons = [s["text"] for s in signals]
+    # strongest evidence first, so a notification or popup that shows only one line shows the one that matters
+    rank = {"strong": 0, "moderate": 1, "weak": 2}
+    reasons = [s["text"] for s in sorted(signals, key=lambda s: rank.get(s["strength"], 3))]
     if not reasons:
         reasons = ["No risk signals were produced by the available components; this is not evidence of safety."]
+    base = {"high": 80, "medium": 50, "low": 20, "insufficient_evidence": 0}[level]
+    score = min(base + 4 * sum(1 for x in signals if x["strength"] != "weak") + len(signals), base + (19 if level != "high" else 20))
+    actions = {
+        "high": "Do not open, reply, pay or share any code. Report it to 1930 or cybercrime.gov.in; if money moved, call your bank now.",
+        "medium": "Do not act on this yet. Contact the sender through their official app or website, not through this message.",
+        "low": "Only minor signs were found. Stay careful with links and with any request for money or codes.",
+        "insufficient_evidence": "No strong warning was found, which is not a guarantee. Never share an OTP or PIN.",
+    }
     return {
         "risk_level": level,
+        "score": score,
+        "recommended_action": actions[level],
+        "engine_version": VERSION,
         "assessment_status": "research_assessment_review_required",
         "basis": BASIS,
         "calibrated": False,

@@ -3,7 +3,7 @@ import pytest
 from app.api.deps import current_user
 from app.core import ratelimit
 from app.main import app
-from app.services import audit_store, auth_service
+from app.services import audit_store, auth_service, result_cache
 
 TEST_USER = {"username": "tester", "role": "admin", "token_version": 0, "disabled": False}
 
@@ -20,10 +20,14 @@ def audit_events(monkeypatch):
 @pytest.fixture(autouse=True)
 def _isolate(monkeypatch):
     ratelimit.reset()
+    result_cache.clear()
     auth_service.reset_for_tests()
     # Real password hashing is deliberately slow (see test_auth.py::test_production_hashing_cost_is_not_weakened),
     # which would dominate the suite. Hashes record their own iteration count, so this stays correct.
     monkeypatch.setattr(auth_service, "_ITERATIONS", 1_000)
+    # Route tests have no database: an empty queue unless a test says otherwise.
+    from app.services import job_store
+    monkeypatch.setattr(job_store, "queue_depth", lambda: {})
     monkeypatch.setattr("app.core.config.settings.preload_models", False)
     # Route tests run as a signed-in administrator; test_auth.py removes this override.
     app.dependency_overrides[current_user] = lambda: TEST_USER

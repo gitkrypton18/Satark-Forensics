@@ -23,7 +23,7 @@ def extract_indicators(text):
                 value=value.rstrip('.,;)]}')
                 try: normalized=canonical_url(value)
                 except (ValueError,UnicodeError): continue
-            elif kind=='phone_candidate': normalized=re.sub(r'\D','',value)
+            elif kind=='phone_candidate': normalized=re.sub(r'\D','',value)[-10:]   # same key with or without +91, as the graph uses
             else: normalized=value.casefold()
             found.append({'type':kind,'value':value,'normalized':normalized,
                 'start':match.start(),'end':match.start()+len(value),'producer':VERSION,
@@ -44,8 +44,14 @@ def offline_reputation(root,urls):
     if not path.is_file() or not manifest.is_file():
         source['reason']='Snapshot or acquisition manifest missing'
         return result
+    # The acquisition manifest records the path on the machine that downloaded the feed (for example a Windows drive
+    # path). Compare by the path inside the resource tree so the same snapshot is found on Linux or in a container;
+    # the SHA-256 check below is what proves it is the right file.
+    relative=path.relative_to(root).as_posix().casefold()
+    def same_resource(recorded):
+        return (recorded or '').replace('\\','/').casefold().endswith('/'+relative) or (recorded or '').replace('\\','/').casefold()==relative
     with manifest.open(encoding='utf-8-sig',newline='') as stream:
-        matches=[r for r in csv.DictReader(stream) if Path(r['local_path'])==path]
+        matches=[r for r in csv.DictReader(stream) if same_resource(r.get('local_path'))]
     if not matches or not matches[-1].get('sha256'):
         source['reason']='No acquisition hash; unverified feed not consumed'
         return result

@@ -55,6 +55,11 @@ def _norm(kind: str, value: str) -> str:
     if kind == "phone":
         digits = re.sub(r"\D", "", v)
         return digits[-10:] if len(digits) >= 10 else digits
+    if kind == "url":
+        # Scheme and host are case-insensitive; the path and query are not, so /CaseA and /casea stay different links.
+        match = re.match(r"^(https?)://([^/?#]*)(.*)$", v, re.I | re.S)
+        if match:
+            return f"{match.group(1).lower()}://{match.group(2).lower()}{match.group(3)}"
     return v.casefold()
 
 
@@ -119,7 +124,7 @@ def build(owner: str | None, include_reports: bool = False) -> nx.Graph:
     for jid, jowner, created, kind, level, indicators, sha, decision, intent in jobs:
         n = f"job:{jid}"
         g.add_node(n, kind="job", label=f"{kind or 'item'} · {str(created)[:16]}", risk=level or "insufficient_evidence",
-                   decision=decision, scam_type=intent, owner=jowner, job_kind=kind)
+                   decision=decision, scam_type=intent, owner=jowner, job_kind=kind, at=str(created)[:10])
         for ind in indicators or []:
             k = INDICATOR_TYPES.get(ind.get("type"))
             if k:
@@ -134,7 +139,7 @@ def build(owner: str | None, include_reports: bool = False) -> nx.Graph:
             g.add_edge(n, f"job:{jid}", weight=1)
     for ref, created, level, scam, indicators in reports:
         n = f"report:{ref}"
-        g.add_node(n, kind="report", label=f"{ref} · {str(created)[:10]}", risk=level or "insufficient_evidence", scam_type=scam)
+        g.add_node(n, kind="report", label=f"{ref} · {str(created)[:10]}", risk=level or "insufficient_evidence", scam_type=scam, at=str(created)[:10])
         for v in indicators or []:
             _add_indicator(g, n, _kind_of(str(v)), str(v))
     with _lock:

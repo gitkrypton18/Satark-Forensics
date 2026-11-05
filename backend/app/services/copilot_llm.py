@@ -25,6 +25,7 @@ import httpx
 logger = logging.getLogger("sfic.copilot.llm")
 
 TIMEOUT = 45.0
+TOTAL_DEADLINE = 20.0   # seconds for one request across every provider, key and model together
 DEFAULT_MODELS = {
     "gemini": ["gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.0-flash"],
     # Checked against Groq's live /models list and deprecation page on 2026-11-01: the Llama 3.x
@@ -143,9 +144,14 @@ def generate_json(system: str, user: str, temperature: float = 0.2) -> tuple[boo
                 ident = (provider, index, model)
                 if not _usable(ident):
                     continue
+                remaining = TOTAL_DEADLINE - (time.monotonic() - started)
+                if remaining <= 0:                       # one request-wide budget: stop trying keys and models
+                    meta["error"] = "LLM time budget used; deterministic answer kept"
+                    meta["latency_ms"] = int((time.monotonic() - started) * 1000)
+                    return False, None, meta
                 try:
                     url, headers, body = _request(provider, key, model, system, user, temperature)
-                    response = _post(url, headers, body, TIMEOUT)
+                    response = _post(url, headers, body, min(TIMEOUT, remaining))
                 except (httpx.TimeoutException, httpx.TransportError) as error:
                     _cool(ident, "server")
                     meta["error"] = f"{provider} {type(error).__name__}"
@@ -189,10 +195,25 @@ def generate_json(system: str, user: str, temperature: float = 0.2) -> tuple[boo
     return False, None, meta
 
 
+# Certainty about guilt, and permission to skip checks, are things the records can never establish.
+OVERCLAIM = re.compile(
+    r"\b(prov(?:es?|ed|en)|proof\s+that|mastermind|kingpin|criminals?|guilty|culprits?|offenders?|convicted|"
+    r"definitely|certainly|undoubtedly|beyond\s+(?:any\s+)?doubt|"
+    r"can\s+(?:safely\s+)?be\s+trusted|(?:safe|fine|ok(?:ay)?)\s+to\s+(?:trust|open|click|use|ignore)|"
+    r"(?:you|we)\s+can\s+(?:safely\s+)?(?:trust|ignore|skip)|nothing\s+to\s+worry|no\s+(?:further\s+)?(?:checks?|verification)\s+(?:is\s+|are\s+)?(?:needed|required|necessary)|"
+    r"without\s+(?:any\s+)?(?:further\s+)?(?:checks?|verification))\b", re.I)
+_LINKISH = re.compile(r"(?:https?://\S+|\b[a-z0-9][a-z0-9-]*(?:\.[a-z0-9-]+)*\.[a-z]{2,}\b)", re.I)
+
+
 def grounded(text: str, facts: str, limit: int = 1800) -> bool:
-    """A model answer is accepted only if it is short, makes no safety claim, and every number in it appears in
-    the facts it was given (so it cannot invent counts, ids or amounts)."""
-    if not isinstance(text, str) or not text.strip() or len(text) > limit or BANNED.search(text):
+    """A model answer is accepted only if it is short, makes no safety claim, makes no claim of guilt or permission to
+    skip checks, and every number and every link or domain in it appears in the facts it was given (so it cannot invent
+    counts, ids, amounts or addresses). This limits what can slip through; it does not prove each sentence is true,
+    which is why the deterministic answer stays available and the facts stay visible next to it."""
+    if not isinstance(text, str) or not text.strip() or len(text) > limit or BANNED.search(text) or OVERCLAIM.search(text):
         return False
     allowed = set(re.findall(r"\d+", facts))
-    return all(n in allowed for n in re.findall(r"\d+", text))
+    if not all(n in allowed for n in re.findall(r"\d+", text)):
+        return False
+    folded = facts.casefold()
+    return all(link.casefold().rstrip(".,;:") in folded for link in _LINKISH.findall(text))

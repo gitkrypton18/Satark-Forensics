@@ -14,7 +14,7 @@ from datetime import datetime, timedelta, timezone
 
 from app.core.database import connect
 
-EVENTS = ("check", "report_opened", "report_copied", "report_sent")
+EVENTS = ("check", "report_opened", "report_copied", "report_sent", "feedback_false_alarm", "feedback_missed")
 KINDS = ("message", "url", "email", "transcript", "image", "pdf", "email_file", "audio")
 LEVELS = ("high", "medium", "low", "insufficient_evidence")
 
@@ -119,19 +119,26 @@ def create_report(data: dict) -> str:
     unlike a usage count, the visitor must know whether their report was received."""
     import json
     ensure_schema()
-    reference = "SK-" + secrets.token_hex(4).upper()
     clip = lambda key: str(data.get(key) or "")[:LIMITS[key]]  # noqa: E731
     indicators = [str(v)[:300] for v in (data.get("indicators") or [])][:MAX_INDICATORS]
     kind, level = data.get("kind"), data.get("risk_level")
-    with connect() as connection:
-        connection.execute(
-            """INSERT INTO citizen_reports (reference,kind,risk_level,scam_type,incident_when,channel,amount_lost,details,indicators,contact,reporter_type)
-               VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
-            (reference, kind if kind in KINDS else None, level if level in LEVELS else None,
-             (data.get("scam_type") or "")[:60] or None, clip("incident_when"), clip("channel"), clip("amount_lost"),
-             clip("details"), json.dumps(indicators), clip("contact"),
-             data.get("reporter_type") if data.get("reporter_type") in REPORTER_TYPES else ""))
-    return reference
+    from psycopg.errors import UniqueViolation
+    for attempt in range(4):
+        reference = "SK-" + secrets.token_hex(6).upper()   # 48 bits: guessing or colliding is impractical; older 32-bit receipts still track
+        try:
+            with connect() as connection:
+                connection.execute(
+                    """INSERT INTO citizen_reports (reference,kind,risk_level,scam_type,incident_when,channel,amount_lost,details,indicators,contact,reporter_type)
+                       VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
+                    (reference, kind if kind in KINDS else None, level if level in LEVELS else None,
+                     (data.get("scam_type") or "")[:60] or None, clip("incident_when"), clip("channel"), clip("amount_lost"),
+                     clip("details"), json.dumps(indicators), clip("contact"),
+                     data.get("reporter_type") if data.get("reporter_type") in REPORTER_TYPES else ""))
+            return reference
+        except UniqueViolation:
+            if attempt == 3:
+                raise
+    raise RuntimeError("unreachable")
 
 
 _REPORT_COLUMNS = ("id", "reference", "created_at", "kind", "risk_level", "scam_type", "incident_when", "channel",

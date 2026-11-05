@@ -27,6 +27,41 @@ def _inside(root: Path, path: Path) -> bool:
         return False
 
 
+GRACE_SECONDS = 600     # a file this young may belong to an upload whose job row is not written yet
+
+
+def remove_if_unreferenced(connection, recorded: str | None, grace: float = GRACE_SECONDS) -> bool:
+    """Delete an evidence file once no job refers to it. Call only AFTER the row deletion has committed, so a
+    failed transaction can never leave a job pointing at a missing file. Files touched within `grace` seconds
+    are kept (a duplicate upload may be about to reference them)."""
+    if not recorded:
+        return False
+    path = Path(recorded)
+    if not _inside(Path(settings.upload_dir), path) or not path.is_file():
+        return False
+    if connection.execute("SELECT 1 FROM analysis_jobs WHERE request->>'path'=%s LIMIT 1", (recorded,)).fetchone():
+        return False
+    try:
+        if time.time() - path.stat().st_mtime < grace:
+            return False
+        path.unlink()
+    except OSError:
+        return False
+    return True
+
+
+def sweep_orphans(connection, grace: float = GRACE_SECONDS) -> int:
+    """Remove stored uploads that no job references (for example a request that failed after saving its file)."""
+    root = Path(settings.upload_dir)
+    if not root.is_dir():
+        return 0
+    removed = 0
+    for path in root.iterdir():
+        if path.is_file() and path.suffix != ".part" and remove_if_unreferenced(connection, str(path), grace):
+            removed += 1
+    return removed
+
+
 def purge_expired(now: datetime | None = None) -> dict:
     now = now or datetime.now(timezone.utc)
     summary = {"jobs": 0, "files": 0, "audit": 0, "reports": 0}
@@ -39,17 +74,12 @@ def purge_expired(now: datetime | None = None) -> dict:
                 (cutoff,),
             ).fetchall()
             summary["jobs"] = len(rows)
-            for (recorded,) in rows:
-                if not recorded:
-                    continue
-                path = Path(recorded)
-                if not _inside(root, path):
-                    continue  # never delete outside the evidence directory
-                still_used = connection.execute(
-                    "SELECT 1 FROM analysis_jobs WHERE request->>'path' = %s LIMIT 1", (recorded,)).fetchone()
-                if not still_used and path.is_file():
-                    path.unlink()
+        # Files go only after the deletion above has committed (leaving the block commits it).
+        with connect() as connection:
+            for recorded in {recorded for (recorded,) in rows if recorded}:
+                if remove_if_unreferenced(connection, recorded, grace=0):
                     summary["files"] += 1
+            summary["files"] += sweep_orphans(connection)
         # abandoned partial writes from a crash
         if root.is_dir():
             stale = time.time() - 86400

@@ -136,6 +136,73 @@ def test_runner_skips_job_it_cannot_claim(monkeypatch, runner):
     assert runner == []
 
 
+# --- bounded queue ------------------------------------------------------------
+
+@pytest.fixture
+def bounded(monkeypatch):
+    """Real submit/_refill with a fake executor, so nothing runs and no database is touched."""
+    handed = []
+    monkeypatch.setattr(job_runner._executor, "submit", lambda fn, *a: handed.append(a[0]))
+    monkeypatch.setattr(settings, "job_max_queue", 2)
+    monkeypatch.setattr(job_runner, "_inflight", set())
+    monkeypatch.setattr(job_runner, "_deferred", False)
+    return handed
+
+
+def test_submit_stops_at_the_in_memory_limit_and_keeps_the_rest_in_the_database(bounded):
+    ids = [uuid4() for _ in range(3)]
+    assert [job_runner.submit(i, {}) for i in ids] == [True, True, False]
+    assert bounded == ids[:2]
+    assert job_runner._deferred is True
+
+
+def test_submitting_the_same_job_twice_does_not_double_dispatch(bounded):
+    job_id = uuid4()
+    assert job_runner.submit(job_id, {}) and job_runner.submit(job_id, {})
+    assert bounded == [job_id]
+
+
+def test_finished_job_frees_a_slot_and_pulls_the_next_waiting_job(bounded, monkeypatch):
+    first, second, waiting = uuid4(), uuid4(), uuid4()
+    job_runner.submit(first, {})
+    job_runner.submit(second, {})
+    job_runner.submit(waiting, {})                     # does not fit: stays queued in the database
+    asked = []
+    monkeypatch.setattr(job_store, "queued", lambda limit, exclude: asked.append((limit, set(exclude))) or [{"id": waiting, "request": {}}])
+    monkeypatch.setattr(job_store, "claim", lambda i: False)
+    job_runner._run(first, {})
+    assert asked == [(1, {second})]
+    assert bounded == [first, second, waiting]
+    assert job_runner._deferred is True                # it filled the slot exactly, so the next completion checks again
+
+
+def test_a_refill_error_never_kills_the_worker(bounded, monkeypatch):
+    first = uuid4()
+    job_runner.submit(first, {})
+    job_runner.submit(uuid4(), {})
+    job_runner.submit(uuid4(), {})
+    monkeypatch.setattr(job_store, "queued", lambda *_: (_ for _ in ()).throw(RuntimeError("db down")))
+    monkeypatch.setattr(job_store, "claim", lambda i: False)
+    job_runner._run(first, {})                          # must not raise
+    assert job_runner._deferred is True                 # tried again on the next completion
+
+
+def test_has_room_refuses_when_the_backlog_is_full_and_fails_open_on_store_errors(monkeypatch):
+    monkeypatch.setattr(settings, "job_max_backlog", 10)
+    monkeypatch.setattr(job_store, "queue_depth", lambda: {"queued": 7, "running": 2})
+    assert job_runner.has_room(1) is True
+    assert job_runner.has_room(2) is False
+    monkeypatch.setattr(job_store, "queue_depth", lambda: (_ for _ in ()).throw(RuntimeError("db down")))
+    assert job_runner.has_room(5) is True
+
+
+def test_a_full_queue_is_refused_with_503_before_anything_is_stored(store, monkeypatch):
+    monkeypatch.setattr(job_runner, "has_room", lambda n=1: False)
+    response = client.post("/api/v1/jobs", json={"kind": "message", "text": "hello"})
+    assert response.status_code == 503 and response.headers["retry-after"] == "60"
+    assert store["submitted"] == []
+
+
 # --- real PostgreSQL (opt-in) ------------------------------------------------
 
 TEST_DB = os.environ.get("SFIC_TEST_DATABASE_URL")

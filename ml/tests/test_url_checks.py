@@ -123,6 +123,34 @@ class CheckTests(unittest.TestCase):
         self.assertEqual(result["status"], "unavailable")
         self.assertEqual(t.contacted, [])
 
+    def test_each_hop_gets_only_the_time_that_is_left(self):
+        seen = []
+
+        class Spy(FakeTransport):
+            def head(self, ip, scheme, host, port, path, timeout):
+                seen.append(timeout)
+                return super().head(ip, scheme, host, port, path, timeout)
+
+        ticks = iter([0, 1, 17])     # started, first loop check, budget calculation with 3 s of the 20 s left
+        t = Spy({"a.example": ["93.184.216.34"]}, {("a.example", "/"): reply(200)})
+        uc.check_url("https://a.example/", t, clock=lambda: next(ticks, 17))
+        self.assertAlmostEqual(seen[0], 3.0)
+
+    def test_a_name_lookup_that_never_returns_is_abandoned(self):
+        import threading
+        release = threading.Event()
+
+        def hang(*args, **kwargs):
+            release.wait(5)
+            return []
+
+        try:
+            with patch("socket.getaddrinfo", side_effect=hang), patch.object(uc, "DNS_TIMEOUT", 0.2):
+                result = uc.check_url("https://slow.example/")
+        finally:
+            release.set()
+        self.assertEqual((result["status"], result["reason"]), ("unavailable", "TimeoutError"))
+
 
 class EntryPointTests(unittest.TestCase):
     def test_nothing_runs_unless_requested_and_enabled(self):

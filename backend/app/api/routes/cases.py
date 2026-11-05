@@ -1,5 +1,4 @@
 """Analyst workflow: decisions on a job, related evidence, cases that group jobs, and deleting a job."""
-from pathlib import Path
 from typing import Literal
 from uuid import UUID
 
@@ -7,7 +6,6 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from app.api.deps import client_ip, current_user
-from app.core.config import settings
 from app.core.database import connect
 from app.core.ratelimit import rate_limit
 from app.services import audit_store, case_store, job_store, retention
@@ -60,7 +58,7 @@ def _job(job_id: UUID, user: dict) -> dict:
 
 
 def _case(case_id: UUID, user: dict) -> dict:
-    case = _store(lambda: case_store.get_case(case_id))
+    case = _store(lambda: case_store.get_case(case_id, None if user["role"] == "admin" else user["username"]))
     if case is None or not _own(case["owner"], user):
         raise HTTPException(404, "Case not found")
     return case
@@ -101,7 +99,7 @@ async def related(job_id: UUID, user: dict = Depends(current_user)) -> dict:
     job = _job(job_id, user)
     scope = None if user["role"] == "admin" else user["username"]
     found = _store(lambda: case_store.related_jobs(job_id, job.get("result"), scope))
-    return {"job_id": str(job_id), "related": found, "cases": _store(lambda: case_store.cases_for_job(job_id)),
+    return {"job_id": str(job_id), "related": found, "cases": _store(lambda: case_store.cases_for_job(job_id, scope)),
             "meaning": "Exact shared indicators only. A match shows reuse, not who is behind it."}
 
 
@@ -117,16 +115,9 @@ async def delete_job(job_id: UUID, request: Request, user: dict = Depends(curren
     def remove() -> bool:
         with connect() as connection:
             connection.execute("DELETE FROM analysis_jobs WHERE id=%s", (job_id,))
-            if not recorded:
-                return False
-            path, root = Path(recorded), Path(settings.upload_dir)
-            if not retention._inside(root, path):
-                return False   # never touch anything outside the evidence directory
-            shared = connection.execute("SELECT 1 FROM analysis_jobs WHERE request->>'path'=%s LIMIT 1", (recorded,)).fetchone()
-            if shared or not path.is_file():
-                return False
-            path.unlink()
-            return True
+        # The row deletion has committed; only now is it safe to remove the file nobody refers to any more.
+        with connect() as connection:
+            return retention.remove_if_unreferenced(connection, recorded, grace=0)
 
     file_removed = _store(remove)
     audit_store.record(user["username"], "job.delete", {"job": str(job_id), "evidence_file_removed": file_removed}, client_ip(request))

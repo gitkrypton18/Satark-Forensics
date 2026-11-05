@@ -19,7 +19,7 @@ from fastapi.testclient import TestClient
 from app.api.deps import current_user
 from app.core.config import settings
 from app.main import app
-from app.services import analysis_service, audit_store, auth_store, job_store, retention, risk_fusion
+from app.services import analysis_service, audit_store, auth_store, case_store, job_store, retention, risk_fusion
 
 REAL_AUDIT_RECORD = audit_store.record  # the shared fixture replaces it; this flow needs the real one
 TEST_DB = os.environ.get("SFIC_TEST_DATABASE_URL")
@@ -47,7 +47,7 @@ def db(monkeypatch, tmp_path):
     monkeypatch.setattr(settings, "auth_allow_signup", False)
     app.dependency_overrides.pop(current_user, None)  # real authentication, not the shared fake admin
     monkeypatch.setattr(audit_store, "record", REAL_AUDIT_RECORD)
-    for module in (job_store, auth_store, audit_store):
+    for module in (job_store, auth_store, audit_store, case_store):
         module.reset_for_tests()
         module.ensure_schema()
 
@@ -163,3 +163,63 @@ def test_retention_purges_old_jobs_and_files_but_keeps_shared_files(db, monkeypa
     assert not lone.exists() and shared.exists() and unrelated.exists()
     assert job_store.get(keep) is not None
     unrelated.unlink()
+
+
+def test_deleting_a_job_removes_its_file_only_when_nothing_else_uses_it(db, tmp_path):
+    client = admin_client(db)
+    first = client.post("/api/v1/jobs", files={"file": ("a.png", PNG)}, headers=CSRF).json()["id"]
+    second = client.post("/api/v1/jobs", files={"file": ("b.png", PNG)}, headers=CSRF).json()["id"]  # same bytes, same file
+    wait_done(client, first)
+    wait_done(client, second)
+    (path,) = tmp_path.glob("*.png")
+    assert client.delete(f"/api/v1/jobs/{first}", headers=CSRF).status_code == 204
+    assert path.exists()                                         # the other job still uses it
+    assert client.delete(f"/api/v1/jobs/{second}", headers=CSRF).status_code == 204
+    assert not path.exists()                                     # last reference gone
+
+
+def test_a_file_that_a_job_still_refers_to_is_never_removed(db, tmp_path):
+    path = tmp_path / ("3" * 64 + ".png")
+    path.write_bytes(PNG)
+    job_store.create({"kind": "image", "path": str(path)}, None, "e2e-x")
+    with db() as connection:
+        assert retention.remove_if_unreferenced(connection, str(path), grace=0) is False
+    assert path.exists()
+
+
+def test_orphan_uploads_are_swept_after_the_grace_period_only(db, tmp_path):
+    orphan = tmp_path / ("4" * 64 + ".png")
+    orphan.write_bytes(PNG)
+    with db() as connection:
+        assert retention.sweep_orphans(connection, grace=600) == 0   # too fresh: may be about to be referenced
+        assert orphan.exists()
+        old = time.time() - 3600
+        os.utime(orphan, (old, old))
+        assert retention.sweep_orphans(connection, grace=600) == 1
+    assert not orphan.exists()
+
+
+def _analyst(admin, name):
+    admin.post("/api/v1/auth/users", headers=CSRF, json={"username": name, "password": PASSWORD})
+    client = TestClient(app)
+    assert client.post("/api/v1/auth/login", json={"username": name, "password": PASSWORD}).status_code == 200
+    job = client.post("/api/v1/jobs", json={"kind": "message", "text": f"note from {name}"}, headers=CSRF).json()["id"]
+    wait_done(client, job)
+    return client, job
+
+
+def test_an_admin_linking_two_analysts_jobs_into_one_case_leaks_nothing(db):
+    admin = admin_client(db)
+    one, one_job = _analyst(admin, "ana-one")
+    two, two_job = _analyst(admin, "ana-two")
+    made = one.post("/api/v1/cases", json={"title": "Analyst one case"}, headers=CSRF)
+    assert made.status_code == 201, made.text
+    case = made.json()["id"]
+    for job in (one_job, two_job):                               # only an administrator may link someone else's job
+        assert admin.post(f"/api/v1/cases/{case}/jobs", json={"job_id": job}, headers=CSRF).status_code == 201
+
+    seen = one.get(f"/api/v1/cases/{case}").json()
+    assert [j["id"] for j in seen["jobs"]] == [one_job] and seen["hidden_jobs"] == 1
+    assert two.get(f"/api/v1/cases/{case}").status_code == 404   # not their case
+    assert two.get(f"/api/v1/jobs/{two_job}/related").json()["cases"] == []   # the other analyst's case title stays hidden
+    assert {j["id"] for j in admin.get(f"/api/v1/cases/{case}").json()["jobs"]} == {one_job, two_job}

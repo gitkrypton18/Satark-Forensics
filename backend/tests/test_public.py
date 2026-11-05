@@ -146,3 +146,33 @@ def test_reports_are_listed_and_updated_by_administrators_only(monkeypatch, audi
     assert client.patch("/api/v1/reports/1", json={"status": "closed"}).status_code == 403
     app.dependency_overrides.pop(current_user, None)
     assert client.get("/api/v1/reports").status_code == 401
+
+
+def test_batch_check_returns_one_result_per_item_and_is_bounded(seen):
+    app.dependency_overrides.pop(current_user, None)
+    calls, counted = seen
+    items = [{"kind": "message", "text": "Update KYC http://x.example/"}, {"kind": "url", "text": "http://x.example/a"}]
+    response = client.post("/api/v1/public/check-batch", json={"items": items})
+    assert response.status_code == 200
+    results = response.json()["results"]
+    assert len(results) == 2 and all(r["level"] == "medium" and "indicators" not in r for r in results)
+    assert len(counted) == 1                                    # counted once, not per item
+    assert client.post("/api/v1/public/check-batch", json={"items": items * 13}).status_code == 422
+    assert client.post("/api/v1/public/check-batch", json={"items": [{"kind": "email", "text": "x"}]}).status_code == 422
+    assert client.post("/api/v1/public/check-batch", json={"items": [{"kind": "message", "text": "x" * 2001}]}).status_code == 422
+
+
+def test_lookup_endpoint_validates_and_never_echoes_the_number(seen):
+    app.dependency_overrides.pop(current_user, None)
+    response = client.post("/api/v1/public/lookup", json={"kind": "phone", "value": "9812345678", "claim": "bank"})
+    assert response.status_code == 200 and response.json()["level"] == "medium"
+    assert "98123" not in response.text
+    assert client.post("/api/v1/public/lookup", json={"kind": "email", "value": "a@b.c"}).status_code == 422
+    assert client.post("/api/v1/public/lookup", json={"kind": "phone", "value": "9", "extra": 1}).status_code == 422
+
+
+def test_feedback_events_are_accepted_and_free_text_is_not(seen):
+    app.dependency_overrides.pop(current_user, None)
+    ok = client.post("/api/v1/public/event", json={"event": "feedback_false_alarm", "kind": "url", "risk_level": "high"})
+    assert ok.status_code == 204
+    assert client.post("/api/v1/public/event", json={"event": "feedback_missed", "text": "secret"}).status_code == 422

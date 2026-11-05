@@ -95,7 +95,10 @@ def create_case(owner: str, title: str) -> dict:
     return {"id": str(ident), "owner": owner, "title": title[:MAX_TITLE], "status": "open", "created_at": row[0], "updated_at": row[1], "job_count": 0}
 
 
-def get_case(case_id: UUID) -> dict | None:
+def get_case(case_id: UUID, scope: str | None = None) -> dict | None:
+    """`scope` is the viewer's username, or None for an administrator. A case can group analyses from several people
+    (an administrator may link any job), but a non-administrator sees only the linked analyses they own, plus a count of
+    the others, so case membership is never a way to read someone else's summary."""
     with connect() as connection:
         row = connection.execute("SELECT id,owner,title,status,created_at,updated_at FROM cases WHERE id=%s", (case_id,)).fetchone()
         if row is None:
@@ -103,10 +106,14 @@ def get_case(case_id: UUID) -> dict | None:
         jobs = connection.execute(
             """SELECT j.id,j.status,j.owner,j.created_at,j.request->>'kind',j.result->'risk_assessment'->>'risk_level',
                       (SELECT d.decision FROM decisions d WHERE d.job_id=j.id ORDER BY d.created_at DESC LIMIT 1)
-               FROM case_jobs c JOIN analysis_jobs j ON j.id=c.job_id WHERE c.case_id=%s ORDER BY c.added_at""", (case_id,)).fetchall()
+               FROM case_jobs c JOIN analysis_jobs j ON j.id=c.job_id
+               WHERE c.case_id=%s AND (%s::text IS NULL OR j.owner=%s) ORDER BY c.added_at""", (case_id, scope, scope)).fetchall()
+        hidden = connection.execute(
+            """SELECT count(*) FROM case_jobs c JOIN analysis_jobs j ON j.id=c.job_id
+               WHERE c.case_id=%s AND %s::text IS NOT NULL AND j.owner IS DISTINCT FROM %s""", (case_id, scope, scope)).fetchone()[0]
     keys = ("id", "status", "owner", "created_at", "kind", "risk_level", "decision")
     return {"id": str(row[0]), "owner": row[1], "title": row[2], "status": row[3], "created_at": row[4], "updated_at": row[5],
-            "jobs": [{**dict(zip(keys, j)), "id": str(j[0])} for j in jobs]}
+            "jobs": [{**dict(zip(keys, j)), "id": str(j[0])} for j in jobs], "hidden_jobs": hidden}
 
 
 def list_cases(owner: str | None, limit: int = 100) -> list[dict]:
@@ -149,10 +156,13 @@ def remove_job_from_case(case_id: UUID, job_id: UUID) -> bool:
     return removed is not None
 
 
-def cases_for_job(job_id: UUID) -> list[dict]:
+def cases_for_job(job_id: UUID, scope: str | None = None) -> list[dict]:
+    """Cases containing this analysis. `scope` is the viewer's username (None for an administrator): a non-administrator
+    sees only cases they own, so another person's case title is not revealed through a shared analysis."""
     with connect() as connection:
         rows = connection.execute(
-            "SELECT c.id,c.title,c.status FROM case_jobs j JOIN cases c ON c.id=j.case_id WHERE j.job_id=%s ORDER BY c.updated_at DESC", (job_id,)).fetchall()
+            "SELECT c.id,c.title,c.status FROM case_jobs j JOIN cases c ON c.id=j.case_id "
+            "WHERE j.job_id=%s AND (%s::text IS NULL OR c.owner=%s) ORDER BY c.updated_at DESC", (job_id, scope, scope)).fetchall()
     return [{"id": str(r[0]), "title": r[1], "status": r[2]} for r in rows]
 
 

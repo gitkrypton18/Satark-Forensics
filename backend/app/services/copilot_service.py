@@ -14,7 +14,7 @@ from __future__ import annotations
 import json
 import re
 import threading
-from collections import deque
+from collections import Counter, deque
 from uuid import UUID
 
 from app.core.database import connect
@@ -39,6 +39,9 @@ T = {  # localised sentence templates; {} are filled with numbers/values taken f
     "shared": ["{n} other analyses share an indicator with it.", "{n} अन्य विश्लेषण इसके साथ कोई संकेतक साझा करते हैं।", "{n} અન્ય વિશ્લેષણ તેની સાથે કોઈ સંકેતક વહેંચે છે."],
     "no_shared": ["No other analysis shares an indicator with it.", "कोई अन्य विश्लेषण इसके साथ कोई संकेतक साझा नहीं करता।", "કોઈ અન્ય વિશ્લેષણ તેની સાથે કોઈ સંકેતક વહેંચતું નથી."],
     "entity": ["{label} appears in {n} analysis(es).", "{label} {n} विश्लेषण में दिखता है।", "{label} {n} વિશ્લેષણમાં દેખાય છે."],
+    "mix": ["{high} of the {n} items are rated high risk and {confirmed} are marked confirmed fraud by an analyst.",
+            "{n} में से {high} आइटम ज़्यादा जोखिम वाले हैं और {confirmed} को विश्लेषक ने पुष्ट धोखाधड़ी चिह्नित किया है।",
+            "{n} માંથી {high} વસ્તુઓ ઊંચા જોખમની છે અને {confirmed} ને વિશ્લેષકે પુષ્ટ છેતરપિંડી તરીકે ચિહ્નિત કરી છે."],
     "not_found": ["I could not find {what} in your data.", "मुझे आपके डेटा में {what} नहीं मिला।", "મને તમારા ડેટામાં {what} મળ્યું નથી."],
     "campaigns": ["{n} possible linked group(s) found. These are proposals for an analyst to confirm, not established campaigns.",
                   "{n} संभावित जुड़े समूह मिले। ये विश्लेषक द्वारा पुष्टि के लिए प्रस्ताव हैं, स्थापित अभियान नहीं।",
@@ -69,7 +72,7 @@ INTENT_WORDS = [  # first match wins; English plus common Hindi/Gujarati words
     ("summary", ("summary", "overview", "how many", "total", "count", "सारांश", "कितने", "સારાંશ", "કેટલા")),
 ]
 _UUID = re.compile(r"\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b", re.I)
-_REF = re.compile(r"\bSK-[0-9A-F]{8}\b", re.I)
+_REF = re.compile(r"\bSK-[0-9A-F]{8,16}\b", re.I)
 _URL = re.compile(r"https?://[^\s<>\"']+", re.I)
 _EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
 _UPI = re.compile(r"(?<![\w.-])[A-Za-z0-9._-]{2,64}@[A-Za-z]{2,20}(?![\w.-])")
@@ -155,9 +158,18 @@ def q_job(owner, job_id):
     where, args = _scope(owner)
     with connect() as c:
         row = c.execute(f"""SELECT j.id, j.request->>'kind', j.result->'risk_assessment'->>'risk_level', j.result->'risk_assessment'->'reasons',
-                                   j.result->'components'->'intent'->'predictions'->0->>'label'
+                                   j.result->'components'->'intent'->'predictions'->0->>'label',
+                                   j.result->'risk_assessment'->'signals', j.result->'risk_assessment'->'limitations',
+                                   j.result->'observed_indicators', j.created_at, coalesce(j.request->>'source','analyst'),
+                                   (SELECT d.decision FROM decisions d WHERE d.job_id=j.id ORDER BY d.created_at DESC LIMIT 1),
+                                   (SELECT d.actor FROM decisions d WHERE d.job_id=j.id ORDER BY d.created_at DESC LIMIT 1)
                             FROM analysis_jobs j {where} AND j.id=%s""", args + (job_id,)).fetchone()
-    return None if row is None else {"id": str(row[0]), "kind": row[1], "level": row[2], "reasons": (row[3] or [])[:5], "scam_type": row[4]}
+    if row is None:
+        return None
+    return {"id": str(row[0]), "kind": row[1], "level": row[2], "reasons": (row[3] or [])[:5], "scam_type": row[4],
+            "signals": [{"text": s.get("text"), "strength": s.get("strength")} for s in (row[5] or [])[:6] if isinstance(s, dict)],
+            "limitations": (row[6] or [])[:2], "indicators": [_mask(str(i.get("normalized") or i.get("value"))) for i in (row[7] or [])[:6] if isinstance(i, dict)],
+            "at": str(row[8])[:10], "source": row[9], "decision": row[10], "decided_by": row[11]}
 
 
 def q_report_counts():
@@ -172,15 +184,105 @@ def _mask(value: str) -> str:
     return re.sub(r"([A-Za-z0-9._%+-]{1,2})[A-Za-z0-9._%+-]*(@)", r"\1***\2", v)
 
 
+_PHONE_IN_TEXT = re.compile(r"(?<![\d])(?:\+?91[ -]?)?([6-9]\d)\d{3}[ -]?\d{2}(\d{3})(?!\d)")
+_LONG_DIGITS = re.compile(r"(?<!\d)(\d{2})\d{4,13}(\d{3})(?!\d)")
+_EMAIL_IN_TEXT = re.compile(r"([A-Za-z0-9._%+-]{1,2})[A-Za-z0-9._%+-]*@([A-Za-z0-9.-]+)")
+
+
+def _redact(text: str) -> str:
+    """Hides most of any phone number, long digit run (account or card) or mailbox/UPI name inside free text."""
+    text = _EMAIL_IN_TEXT.sub(lambda m: f"{m.group(1)}***@{m.group(2)}", text)
+    text = _PHONE_IN_TEXT.sub(lambda m: f"{m.group(1)}xxxxx{m.group(2)}", text)
+    return _LONG_DIGITS.sub(lambda m: f"{m.group(1)}xxxx{m.group(2)}", text)
+
+
+def _redact_deep(value):
+    """Applies _mask and _redact to every string inside nested dicts and lists, so nothing identifying reaches a provider."""
+    if isinstance(value, str):
+        return _redact(_mask(value))
+    if isinstance(value, dict):
+        return {k: _redact_deep(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_redact_deep(v) for v in value]
+    return value
+
+
+def _mix(counter, limit=4):
+    return ", ".join(f"{v} {str(k).replace('_', ' ')}" for k, v in counter.most_common(limit))
+
+
+def _group_of(g, node: str, as_shared: bool) -> dict | None:
+    """The proposed linked group that contains this item (or uses this indicator), if any."""
+    for c in graph_service.campaigns(g, 20):
+        if (not as_shared and node in c["items"]) or (as_shared and any(s["id"] == node for s in c["shared_indicators"])):
+            return c
+    return None
+
+
+def briefing(g, node: str, job: dict | None) -> dict:
+    """What is stored (verified), what a model or a proposal suggests (inferred), and what is still missing, so a reader
+    never mistakes a model label or a proposed group for an established fact. English only."""
+    data = g.nodes[node]
+    verified: list[str] = []
+    inferred: list[str] = []
+    missing: list[str] = []
+    if data.get("kind") == "job" and job:
+        level = job["level"] or "insufficient_evidence"
+        verified.append(f"Submitted {job['at']} ({job['source']}, {job['kind'] or 'item'}); the rule engine rated it {level.replace('_', ' ')}"
+                        + (f" on {len(job['signals'])} signal(s)." if job["signals"] else " with no signals found."))
+        verified += [f"Signal ({s['strength']}): {s['text']}" for s in job["signals"][:4]]
+        if job["indicators"]:
+            verified.append("Contains: " + ", ".join(job["indicators"][:5]))
+        verified.append(f"Analyst decision: {job['decision'].replace('_', ' ')} (by {job['decided_by']})." if job["decision"] else "No analyst decision recorded yet.")
+        if job["scam_type"]:
+            inferred.append(f"The message classifier names this {job['scam_type']} (an uncalibrated model score, not a probability).")
+        group = _group_of(g, node, as_shared=False)
+        if group:
+            inferred.append(f"It sits in proposed group {group['id']} of {group['size']} items sharing {len(group['shared_indicators'])}+ indicator(s). Not confirmed by an analyst.")
+        missing += job["limitations"]
+        if not job["decision"]:
+            missing.append("Needs an analyst to review and record a decision.")
+    else:
+        items = [m for m in g.neighbors(node) if g.nodes[m].get("kind") in ("job", "report")]
+        jobs = [m for m in items if g.nodes[m]["kind"] == "job"]
+        reports = [m for m in items if g.nodes[m]["kind"] == "report"]
+        days = sorted(g.nodes[m].get("at") for m in items if g.nodes[m].get("at"))
+        verified.append(f"Appears in {len(jobs)} analysis(es)" + (f" and {len(reports)} citizen report(s)" if reports else "")
+                        + (f", first seen {days[0]}, last seen {days[-1]}." if days else "."))
+        levels = Counter(g.nodes[m].get("risk") for m in items if g.nodes[m].get("risk"))
+        if levels:
+            verified.append("Ratings of those items: " + _mix(levels))
+        decided = Counter(g.nodes[m].get("decision") for m in jobs if g.nodes[m].get("decision"))
+        verified.append("Analyst decisions: " + _mix(decided) + f" ({len(jobs) - sum(decided.values())} not reviewed)." if decided else "No analyst has reviewed these items yet.")
+        together = Counter(g.nodes[o].get("label") for m in items for o in g.neighbors(m) if o != node and g.nodes[o].get("kind") not in ("job", "report", "case"))
+        if together:
+            verified.append("Often found together with: " + ", ".join(f"{_mask(str(k))} (x{v})" for k, v in together.most_common(4)))
+        types = Counter(g.nodes[m].get("scam_type") for m in items if g.nodes[m].get("scam_type"))
+        if types:
+            inferred.append("Scam types the classifier named for those items: " + _mix(types, 3) + " (uncalibrated labels).")
+        group = _group_of(g, node, as_shared=True)
+        if group:
+            inferred.append(f"It is one of the shared indicators of proposed group {group['id']} ({group['size']} items). Not confirmed by an analyst.")
+        missing.append("Reuse shows the same indicator was submitted more than once, not who is behind it.")
+        if len(jobs) - sum(decided.values()) > 0:
+            missing.append("Some of these items still need an analyst's decision.")
+    return {"verified": verified, "inferred": inferred, "missing": missing}
+
+
 def _cite_jobs(rows):
     return [{"type": "job", "id": r["id"], "label": f"{r.get('kind') or 'item'} {r.get('at', '')}".strip()} for r in rows]
 
 
-def answer(user: str, owner: str | None, question: str, lang: str = "en") -> dict:
-    """Deterministic answer envelope. `owner=None` (administrator) answers over everyone's analyses."""
+def answer(user: str, owner: str | None, question: str, lang: str = "en", context: str | None = None) -> dict:
+    """Deterministic answer envelope. `owner=None` (administrator) answers over everyone's analyses.
+    `context` is the item the person has open (a job id or a graph node id); a question that names nothing is about it."""
     lang = lang if lang in LANGS else "en"
     question = question.strip()[:MAX_Q]
     entities = extract_entities(question)
+    if not entities and context:
+        ctx = context.strip()[:300]
+        raw = ctx[4:] if ctx.startswith("job:") else ctx
+        entities = [("job", raw)] if _UUID.fullmatch(raw) else [("item", ctx)]
     env = {"question": question, "language": lang, "records": [], "citations": [], "unknown": [], "tree_entity": None, "mode": "rules"}
     if not entities and owner is not None and intent_of(question) == "reports":
         env.update(intent="reports", answer=_t("admin_only", lang))
@@ -206,6 +308,8 @@ def answer(user: str, owner: str | None, question: str, lang: str = "en") -> dic
             env["records"].append(job)
             env["citations"].append({"type": "job", "id": job["id"], "label": job["kind"] or "item"})
             node = f"job:{job['id']}"
+            if node in g:
+                env["briefing"] = briefing(g, node, job)
         else:
             node = graph_service.resolve(g, value)
             if node is None:
@@ -214,6 +318,11 @@ def answer(user: str, owner: str | None, question: str, lang: str = "en") -> dic
                 return env
             data = g.nodes[node]
             env["answer"] = _t("entity", lang, label=_mask(str(data.get("label"))), n=data.get("jobs", g.degree(node)))
+            if data.get("kind") not in ("job", "report", "case"):
+                held = [m for m in g.neighbors(node) if g.nodes[m].get("kind") in ("job", "report")]
+                env["answer"] += " " + _t("mix", lang, n=len(held), high=sum(1 for m in held if g.nodes[m].get("risk") == "high"),
+                                          confirmed=sum(1 for m in held if g.nodes[m].get("decision") == "confirmed_fraud"))
+                env["briefing"] = briefing(g, node, None)
         # indicators to follow: the node itself, or (for a job/report) the indicators it contains; cases are the analyst's grouping, not evidence
         hops = [node] if g.nodes[node].get("kind") not in ("job", "report") else [nb for nb in g.neighbors(node) if g.nodes[nb].get("kind") not in ("case",)]
         related = sorted({m for nb in hops for m in g.neighbors(nb) if m != node and g.nodes[m].get("kind") in ("job", "report")})
@@ -280,25 +389,25 @@ SYSTEM = ("You rephrase an investigative assistant's answer for a cyber-fraud an
 def phrase_with_llm(env: dict, history: list[dict]) -> dict:
     if not copilot_llm.enabled() or env.get("intent") in ("help", "empty"):
         return env
-    facts = json.dumps({"records": [{k: (_mask(v) if isinstance(v, str) else v) for k, v in r.items()} for r in env["records"]][:12],
-                        "draft_answer": env["answer"], "language": env["language"], "earlier_turns": history[-3:]}, ensure_ascii=False)
-    ok, parsed, meta = copilot_llm.generate_json(SYSTEM, f"<facts>\n{facts}\n</facts>\nQuestion: {env['question'][:300]}")
+    facts = json.dumps(_redact_deep({"records": env["records"][:12], "draft_answer": env["answer"], "language": env["language"],
+                                     "briefing": env.get("briefing"), "earlier_turns": history[-3:]}), ensure_ascii=False)
+    ok, parsed, meta = copilot_llm.generate_json(SYSTEM, f"<facts>\n{facts}\n</facts>\nQuestion: {_redact(env['question'][:300])}")
     if ok and parsed and copilot_llm.grounded(parsed.get("answer"), facts):
         env.update(answer=str(parsed["answer"]).strip(), mode="llm")
     env["llm"] = {k: meta[k] for k in ("provider", "model", "error", "latency_ms")}
     return env
 
 
-def ask(user: str, owner: str | None, question: str, lang: str = "en") -> dict:
+def ask(user: str, owner: str | None, question: str, lang: str = "en", context: str | None = None) -> dict:
     """Full pipeline for one question, with short per-user memory for follow-ups."""
     with _mem_lock:
         turns = list(_memory.get(user, ()))
     q = question.strip()
-    if turns and not extract_entities(q) and len(q.split()) <= 6 and any(w in q.casefold() for w in ("it", "that", "this", "those", "और", "એ", "તે")):
+    if turns and not context and not extract_entities(q) and len(q.split()) <= 6 and any(w in q.casefold() for w in ("it", "that", "this", "those", "और", "એ", "તે")):
         last = next((t["entity"] for t in reversed(turns) if t.get("entity")), None)
         if last:
             q = f"{q} {last.split(':', 1)[1] if ':' in last else last}"
-    env = answer(user, owner, q, lang)
+    env = answer(user, owner, q, lang, context)
     env = phrase_with_llm(env, [{"q": t["q"], "a": t["a"]} for t in turns])
     with _mem_lock:
         _memory.setdefault(user, deque(maxlen=6)).append({"q": question[:200], "a": env["answer"][:300], "entity": env.get("tree_entity")})
@@ -340,12 +449,16 @@ def build_tree(owner: str | None, entity: str, depth: int = 2) -> dict:
                          "Links show reuse only, not who is behind them.")
     tree["annotated"] = False
     if copilot_llm.enabled():
-        compact = [{"id": n["id"], "kind": n["kind"], "label": _mask(str(n["label"]))[:80], "risk": n.get("risk"), "decision": n.get("decision"), "analyses": n.get("jobs")} for n in tree["nodes"][:60]]
+        # Real node ids can contain the full phone number, link or handle, so the provider only sees opaque ones.
+        opaque = {n["id"]: f"n{i}" for i, n in enumerate(tree["nodes"][:60], start=1)}
+        compact = [{"id": opaque[n["id"]], "kind": n["kind"], "label": _redact(_mask(str(n["label"])))[:80], "risk": n.get("risk"), "decision": n.get("decision"), "analyses": n.get("jobs")} for n in tree["nodes"][:60]]
         facts = json.dumps(compact, ensure_ascii=False)
         ok, parsed, meta = copilot_llm.generate_json(TREE_SYSTEM, f"<nodes>\n{facts}\n</nodes>")
         if ok and parsed and isinstance(parsed.get("annotations"), dict):
-            ids = {n["id"] for n in tree["nodes"]}
-            for nid, a in parsed["annotations"].items():
+            back = {v: k for k, v in opaque.items()}
+            ids = set(back.values())
+            for opaque_id, a in parsed["annotations"].items():
+                nid = back.get(opaque_id)
                 if nid in ids and isinstance(a, dict):
                     node = next(n for n in tree["nodes"] if n["id"] == nid)
                     if isinstance(a.get("role"), str) and 0 < len(a["role"]) <= 60 and not copilot_llm.BANNED.search(a["role"]):

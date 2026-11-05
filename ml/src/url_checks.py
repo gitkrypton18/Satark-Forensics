@@ -16,6 +16,7 @@ import os
 import re
 import socket
 import ssl
+import threading
 import time
 from datetime import datetime, timezone
 from urllib.parse import urljoin, urlsplit
@@ -24,6 +25,7 @@ MAX_REDIRECTS = 5
 MAX_URLS = 5
 CONNECT_TIMEOUT = 5.0
 TOTAL_DEADLINE = 20.0          # per URL, across all hops
+DNS_TIMEOUT = 4.0              # getaddrinfo has no timeout of its own
 MAX_HEADER_BYTES = 16384
 ALLOWED_PORTS = {"http": 80, "https": 443}
 CACHE_SECONDS = 600
@@ -98,15 +100,31 @@ class Transport:
     def resolve(self, host: str, port: int) -> list[str]:
         if _is_plain_ip(host):
             return [host]
-        infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
-        return list(dict.fromkeys(info[4][0] for info in infos))
+        # getaddrinfo cannot be interrupted, so it runs in a daemon thread and we stop waiting after DNS_TIMEOUT.
+        outcome: dict = {}
+
+        def lookup() -> None:
+            try:
+                outcome["infos"] = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+            except OSError as error:
+                outcome["error"] = error
+
+        worker = threading.Thread(target=lookup, name="sfic-dns", daemon=True)
+        worker.start()
+        worker.join(DNS_TIMEOUT)
+        if worker.is_alive():
+            raise socket.timeout("name lookup timed out")
+        if "error" in outcome:
+            raise outcome["error"]
+        return list(dict.fromkeys(info[4][0] for info in outcome["infos"]))
 
     def head(self, ip: str, scheme: str, host: str, port: int, path: str, timeout: float) -> dict:
         """One HEAD request to a pinned address. Returns status, headers and TLS details; reads no body."""
+        end = time.monotonic() + timeout          # one budget for connect, handshake and reading the headers
         raw = socket.create_connection((ip, port), timeout=timeout)
         tls = None
         try:
-            raw.settimeout(timeout)
+            raw.settimeout(max(0.1, end - time.monotonic()))
             sock = raw
             if scheme == "https":
                 context = ssl.create_default_context()      # verifies chain and hostname
@@ -121,6 +139,10 @@ class Transport:
             sock.sendall(request.encode("ascii", "ignore"))
             data = b""
             while b"\r\n\r\n" not in data and len(data) < MAX_HEADER_BYTES:
+                left = end - time.monotonic()
+                if left <= 0:
+                    raise socket.timeout("header read time limit")   # a server dripping bytes cannot hold the worker
+                sock.settimeout(left)
                 chunk = sock.recv(4096)
                 if not chunk:
                     break
@@ -182,7 +204,8 @@ def check_url(url: str, transport: Transport | None = None, *, clock=time.monoto
             bad = [a for a in addresses if not is_public_ip(a)]
             if bad:
                 raise Blocked(f"{host} resolves to a non-public address ({bad[0]})")
-            reply = transport.head(addresses[0], scheme, host, port, path, CONNECT_TIMEOUT)
+            budget = min(CONNECT_TIMEOUT, max(0.5, TOTAL_DEADLINE - (clock() - started)))
+            reply = transport.head(addresses[0], scheme, host, port, path, budget)
             hops.append({"url": current, "host": host, "ip": addresses[0], "status": reply["status"], "tls": reply["tls"]})
             _tls_flags(reply["tls"], flags)
             location = reply["headers"].get("location")

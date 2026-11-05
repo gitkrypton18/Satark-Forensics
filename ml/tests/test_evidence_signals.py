@@ -31,6 +31,28 @@ class EvidenceSignalTests(unittest.TestCase):
             self.assertTrue(all(not v['safe_verdict'] for v in result['results']))
             self.assertEqual(result['sources']['openphish']['freshness'],'unknown')
 
+    def test_the_same_phone_number_gets_one_key_with_or_without_country_code(self):
+        keys={v['normalized'] for v in extract_indicators('call 9876543210 or +91 98765 43210 or +91-98765-43210') if v['type']=='phone_candidate'}
+        self.assertEqual(keys,{'9876543210'})
+
+    def test_manifest_written_on_windows_still_matches_on_another_machine(self):
+        with TemporaryDirectory() as directory:
+            root=Path(directory); path=self.fixture(root)
+            manifest=root/'manifests/resource_manifest_latest.csv'
+            text=manifest.read_text(encoding='utf-8').replace(str(path),'F:\\HACKHATHONS\\Resources\\threat_intel\\openphish\\feed.txt')
+            manifest.write_text(text,encoding='utf-8')
+            result=offline_reputation(root,['https://example.test/Case?ID=A'])
+            self.assertEqual(result['sources']['openphish']['status'],'available_snapshot')
+            self.assertEqual(result['results'][0]['status'],'listed_in_snapshot')
+
+    def test_a_different_file_with_a_matching_hash_row_is_not_accepted(self):
+        with TemporaryDirectory() as directory:
+            root=Path(directory); path=self.fixture(root)
+            manifest=root/'manifests/resource_manifest_latest.csv'
+            manifest.write_text(manifest.read_text(encoding='utf-8').replace(str(path),'F:\\HACKHATHONS\\Resources\\threat_intel\\other\\feed.txt'),encoding='utf-8')
+            result=offline_reputation(root,['https://example.test/Case?ID=A'])
+            self.assertEqual(result['sources']['openphish']['status'],'unavailable')
+
     def test_tampered_feed_is_explicit_failure_not_a_safety_result(self):
         with TemporaryDirectory() as directory:
             root=Path(directory); path=self.fixture(root); path.write_text('https://other.test',encoding='utf-8')

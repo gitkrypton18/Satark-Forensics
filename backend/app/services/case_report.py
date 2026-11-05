@@ -26,18 +26,20 @@ LIMITS = ("Scores come from uncalibrated research models and are not probabiliti
           "Hindi and Gujarati detection is not independently validated.")
 
 
-def _rows(case_id):
+def _rows(case_id, scope=None):
+    """Linked analyses for the summary. `scope` limits a non-administrator to analyses they own."""
     with connect() as c:
         return c.execute(
             """SELECT j.id, j.request->>'kind', coalesce(j.result->'risk_assessment'->>'risk_level','insufficient_evidence'),
                       j.result->'components'->'intent'->'predictions'->0->>'label',
                       (SELECT d.decision FROM decisions d WHERE d.job_id=j.id ORDER BY d.created_at DESC LIMIT 1),
                       j.result->'risk_assessment'->'reasons'->>0, j.status, j.created_at
-               FROM case_jobs cj JOIN analysis_jobs j ON j.id=cj.job_id WHERE cj.case_id=%s ORDER BY j.created_at""", (case_id,)).fetchall()
+               FROM case_jobs cj JOIN analysis_jobs j ON j.id=cj.job_id
+               WHERE cj.case_id=%s AND (%s::text IS NULL OR j.owner=%s) ORDER BY j.created_at""", (case_id, scope, scope)).fetchall()
 
 
 def build_pdf(case: dict, owner_scope: str | None) -> bytes:
-    rows = _rows(case["id"])
+    rows = _rows(case["id"], owner_scope)
     buf = io.BytesIO()
     doc = SimpleDocTemplate(buf, pagesize=A4, leftMargin=16 * mm, rightMargin=16 * mm, topMargin=16 * mm, bottomMargin=16 * mm,
                             title=f"Case summary: {case['title']}", author="Satark Forensics")

@@ -4,6 +4,7 @@ The resource root and model registry are fixed by server configuration; nothing
 from a request reaches the model-loading path.
 """
 import importlib
+import os
 import sys
 import threading
 from pathlib import Path
@@ -53,6 +54,29 @@ def registry_status() -> tuple[bool, str]:
     except (MLUnavailable, OSError) as error:
         return False, str(error)
     return True, f"{len(executor.entries)} classifiers loaded"
+
+
+_capabilities_cache: dict | None = None
+
+
+def capabilities() -> dict:
+    """What this deployment can and cannot do, for operators. Informational: a missing optional source degrades
+    coverage but never makes the service unavailable, and nothing here is a claim about any particular link."""
+    global _capabilities_cache
+    if _capabilities_cache is None:
+        info: dict = {"reputation_snapshot": {"status": "unknown"}}
+        try:
+            _pipeline()
+            signals = importlib.import_module("src.evidence_signals")
+            source = signals.offline_reputation(_resources(), [])["sources"]["openphish"]
+            info["reputation_snapshot"] = {k: source[k] for k in ("status", "url_count", "reason", "freshness") if k in source}
+        except Exception as error:  # noqa: BLE001 - optional source; report why, do not fail readiness
+            info["reputation_snapshot"] = {"status": "unavailable", "reason": type(error).__name__}
+        _capabilities_cache = info
+    from app.services import copilot_llm
+    return {**_capabilities_cache,
+            "live_url_checks": "operator_enabled" if os.environ.get("URL_CHECKS_ENABLED", "").strip().lower() in ("1", "true", "yes") else "off",
+            "copilot_llm": "on" if copilot_llm.enabled() else "off"}
 
 
 def run_analysis(request: dict) -> dict:

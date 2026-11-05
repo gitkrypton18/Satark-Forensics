@@ -23,6 +23,10 @@ class JobTextRequest(BaseModel):
     text: str = Field(min_length=1)
     # Opt in to live header-only URL checks for this job (also requires the operator to enable them).
     network_checks: bool = False
+    source_app: str | None = Field(default=None, max_length=160)
+    event_id: str | None = Field(default=None, max_length=80)
+    device_event_at_ms: int | None = Field(default=None, ge=0)
+    detection_latency_ms: int | None = Field(default=None, ge=0, le=120_000)
 
 
 # Stored evidence is only ever served back as one of these types. Images and audio preview inline;
@@ -41,6 +45,9 @@ def _public(job: dict) -> dict:
     request = job.get("request") or {}
     if request.get("path"):
         visible["evidence"] = {"kind": request.get("kind"), "url": f"/api/v1/jobs/{job['id']}/evidence"}
+    event = {key: request[key] for key in ("source_app", "event_id", "device_event_at_ms", "detection_latency_ms") if request.get(key) is not None}
+    if event:
+        visible["device_event"] = event
     return visible
 
 
@@ -72,6 +79,8 @@ async def create_job(request: Request, user: dict = Depends(current_user),
             payload = body.model_dump(exclude_defaults=True)
     except UploadRejected as error:
         raise HTTPException(error.status, str(error))
+    if not job_runner.has_room(1):
+        raise HTTPException(503, "The analysis queue is full. Please try again in a few minutes.", headers={"Retry-After": "60"})
     try:
         job_store.ensure_schema()
         job_id, created = job_store.create(payload, idempotency_key, user["username"])

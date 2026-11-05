@@ -58,7 +58,7 @@ def test_gemini_success_sends_key_in_header_and_tracks_tokens(env):
     env.setattr(llm, "_post", post)
     ok, parsed, meta = llm.generate_json("sys", "user")
     assert ok and parsed == {"answer": "ok"} and meta["provider"] == "gemini" and meta["key"] == "GEMINI_1"
-    assert seen["headers"]["x-goog-api-key"] == SECRET and SECRET not in seen["url"] and seen["timeout"] == 45.0
+    assert seen["headers"]["x-goog-api-key"] == SECRET and SECRET not in seen["url"] and 0 < seen["timeout"] <= llm.TOTAL_DEADLINE
     assert seen["body"]["generationConfig"]["responseMimeType"] == "application/json"
     assert SECRET not in json.dumps(meta) and SECRET not in json.dumps(llm.status())
     assert llm.status()["usage"]["gemini/gemini-2.5-flash"] == {"calls": 1, "prompt_tokens": 5, "completion_tokens": 7}
@@ -273,3 +273,52 @@ def test_overview_is_bounded(graph):
     ov = gs.overview(graph, cap=5)
     assert len(ov["nodes"]) == 5 and ov["truncated"] and all(e["source"] in {n["id"] for n in ov["nodes"]} for e in ov["edges"])
     assert gs.summary(graph)["indicators_reused"] >= 3
+
+
+# --- audit follow-ups: grounding, redaction, one time budget, link case -------------------------------------
+
+@pytest.mark.parametrize("claim", [
+    "The evidence proves the recipient is the criminal mastermind.",
+    "You can trust this link without further checks.",
+    "This is definitely the same offender.",
+    "Nothing to worry about here.",
+    "The sender is guilty of fraud.",
+])
+def test_grounding_rejects_claims_the_records_cannot_support(claim):
+    assert llm.grounded(claim, "{}") is False
+
+
+def test_grounding_rejects_new_links_but_accepts_ones_from_the_facts():
+    facts = '{"records":[{"label":"http://evil.example/a"}]}'
+    assert llm.grounded("The link http://evil.example/a appears in 2 analyses.", facts + " 2") is True
+    assert llm.grounded("Also see http://other.example/x for the same pattern.", facts) is False
+    assert llm.grounded("It points to some-bank-login.com", facts) is False
+
+
+def test_redaction_hides_numbers_and_mailboxes_in_free_text_and_nested_values():
+    text = cs._redact("call 9876543210 or +91 98765 43210, account 123456789012, mail ravi.kumar@example.com")
+    assert "9876543210" not in text and "98765 43210" not in text and "123456789012" not in text and "ravi.kumar" not in text
+    nested = cs._redact_deep({"a": [{"b": "pay 9876543210"}], "n": 5})
+    assert "9876543210" not in json.dumps(nested) and nested["n"] == 5
+
+
+def test_one_time_budget_stops_after_the_deadline_instead_of_trying_every_key(env):
+    enable(env, gemini=("g1", "g2", "g3", "g4"))
+    calls = []
+    clock = {"now": 1000.0}
+    env.setattr(llm.time, "monotonic", lambda: clock["now"])
+
+    def post(url, headers, body, timeout):
+        calls.append(timeout)
+        clock["now"] += 12.0                      # each attempt "takes" 12 s and times out
+        raise httpx.TimeoutException("slow")
+
+    env.setattr(llm, "_post", post)
+    ok, parsed, meta = llm.generate_json("s", "u")
+    assert not ok and len(calls) == 2 and "budget" in meta["error"]     # 12 s + 12 s passes the 20 s budget
+    assert all(t <= llm.TOTAL_DEADLINE for t in calls)
+
+
+def test_link_paths_keep_their_case_but_hosts_do_not():
+    assert gs.node_id("url", "HTTP://Evil.Example/CaseA") == "url:http://evil.example/CaseA"
+    assert gs.node_id("url", "http://evil.example/CaseA") != gs.node_id("url", "http://evil.example/casea")
