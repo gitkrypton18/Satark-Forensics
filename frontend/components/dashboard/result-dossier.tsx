@@ -307,6 +307,13 @@ export function ResultDossier({ job }: { job: Job }) {
         <span>Finished {formatTime(job.finished_at)}</span>
         <span>Attempts {job.attempts}</span>
       </p>
+      {job.device_event && (
+        <p className="rounded-lg border border-border bg-muted/20 px-3 py-2 text-xs text-muted-foreground">
+          Phone event{job.device_event.source_app ? ` from ${job.device_event.source_app}` : ""}
+          {job.device_event.detection_latency_ms != null ? ` · detected in ${job.device_event.detection_latency_ms} ms` : ""}
+          {job.device_event.event_id ? ` · event ${job.device_event.event_id.slice(0, 8)}` : ""}
+        </p>
+      )}
     </div>
   );
 }

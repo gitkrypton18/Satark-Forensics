@@ -41,7 +41,7 @@ export function useLang(): [Lang, (lang: Lang) => void] {
 
 export function LangSwitch({ lang, onChange }: { lang: Lang; onChange: (lang: Lang) => void }) {
   return (
-    <div role="group" aria-label="Language" className="flex gap-1">
+    <div role="group" aria-label="Language" className="flex gap-1 rounded-full border border-white/10 bg-secondary/40 p-0.5">
       {LANGS.map(({ code, label }) => (
         <button
           key={code}
@@ -49,8 +49,8 @@ export function LangSwitch({ lang, onChange }: { lang: Lang; onChange: (lang: La
           lang={code}
           aria-pressed={lang === code}
           onClick={() => onChange(code)}
-          className={`rounded-md border px-2.5 py-1 text-sm transition-colors ${
-            lang === code ? "border-primary/60 bg-primary/10 text-primary" : "border-border text-muted-foreground hover:bg-secondary/60 hover:text-foreground"
+          className={`min-h-10 rounded-full px-3 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-primary ${
+            lang === code ? "bg-primary/20 text-primary" : "text-muted-foreground hover:bg-secondary/60 hover:text-foreground"
           }`}
         >
           {label}

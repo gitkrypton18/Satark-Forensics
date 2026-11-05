@@ -40,9 +40,9 @@ const UI = {
   found: ["What we found in it", "इसमें हमें क्या मिला", "તેમાં અમને શું મળ્યું"],
   doTitle: ["What to do now", "अब क्या करें", "હવે શું કરવું"],
   levelHigh: ["High risk: likely a scam", "ज़्यादा जोखिम: धोखाधड़ी की संभावना", "ઊંચું જોખમ: છેતરપિંડીની શક્યતા"],
-  levelMedium: ["Suspicious: be careful", "संदिग्ध: सावधान रहें", "શંકાસ્પદ: સાવધાન રહો"],
+  levelMedium: ["Needs caution", "सावधानी ज़रूरी", "સાવધાની જરૂરી"],
   levelLow: ["A few warning signs", "कुछ चेतावनी संकेत", "કેટલાક ચેતવણી સંકેતો"],
-  levelNone: ["No warning signs found, but that is not proof of safety", "कोई चेतावनी संकेत नहीं मिला, पर यह सुरक्षित होने का प्रमाण नहीं", "કોઈ ચેતવણી સંકેત મળ્યો નથી, પરંતુ તે સુરક્ષિત હોવાનો પુરાવો નથી"],
+  levelNone: ["No strong warning found. This is not a guarantee.", "कोई मज़बूत चेतावनी नहीं मिली। यह गारंटी नहीं है।", "કોઈ મજબૂત ચેતવણી મળી નથી. આ ખાતરી નથી."],
   doHigh: [
     "Do not click any link, call back, pay, or share an OTP, PIN, card number or password.|Delete the message and block the sender.|If you already clicked, paid or shared something, call 1930 right now and tell your bank to block the transaction.",
     "किसी लिंक पर क्लिक न करें, वापस कॉल न करें, भुगतान न करें, और OTP, PIN, कार्ड नंबर या पासवर्ड साझा न करें।|संदेश हटाएँ और भेजने वाले को ब्लॉक करें।|अगर आपने क्लिक किया, भुगतान किया या कुछ साझा किया है, तो तुरंत 1930 पर कॉल करें और अपने बैंक से लेन-देन रोकने को कहें।",

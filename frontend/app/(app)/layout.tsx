@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react"
 import { usePathname, useRouter } from "next/navigation"
 import { useAuth } from "@/lib/auth"
+import { fetchDemoMode } from "@/lib/api"
 import { Sidebar } from "@/components/dashboard/sidebar"
 import { Header, type Section } from "@/components/dashboard/header"
 import { CopilotWidget } from "@/components/dashboard/copilot-widget"
@@ -18,9 +19,15 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
 
   const activeSection = (pathname.split("/")[1] || "dashboard") as Section
 
+  const [demo, setDemo] = useState(false)
+
   useEffect(() => {
     if (ready && !user) router.replace("/login")
   }, [ready, user, router])
+
+  useEffect(() => {
+    fetchDemoMode().then(setDemo)
+  }, [])
 
   useEffect(() => {
     if (!mobileOpen) return
@@ -63,6 +70,11 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         }`}
       >
         <Header activeSection={activeSection} onMenu={() => setOpenFor(pathname)} />
+        {demo && (
+          <div role="note" className="border-b border-amber-500/30 bg-amber-500/10 px-4 py-1.5 text-center text-xs text-amber-200">
+            Demonstration data. Every record, number and link here was invented for this demonstration; none belongs to a real person.
+          </div>
+        )}
         <main id="main-content" tabIndex={-1} className="flex-1 p-4 sm:p-6 overflow-auto relative outline-none">
           {children}
         </main>

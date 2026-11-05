@@ -98,10 +98,10 @@ export default function SignupPage() {
             </div>
             <div className="relative">
               <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-              <input aria-label="Password (min 8 characters)"
+              <input aria-label="Password (min 10 characters)"
                 type="password"
                 autoComplete="new-password"
-                placeholder="Password (min 8 characters)"
+                placeholder="Password (min 10 characters)"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 className="w-full h-10 pl-9 pr-3 rounded-lg bg-secondary border border-border text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring/20 focus:border-accent"

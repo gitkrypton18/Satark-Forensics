@@ -1,19 +1,21 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { GitFork, Loader2, Search } from "lucide-react";
+import { ListSkeleton } from "@/components/ui/skeleton";
+import { GitFork, Search } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { GraphView, NodeDetail } from "@/components/graph/graph-view";
+import { NodeReport } from "@/components/graph/node-report";
 import { useAuth } from "@/lib/auth";
 import { api, type GraphData, type GraphNode, type GraphOverview, type GraphTree } from "@/lib/api";
 
 /** Link graph: which links, numbers and handles recur across analyses, proposed groups, and an annotated tree. */
 export const GraphSection = React.memo(function GraphSection() {
   const { user } = useAuth();
-  const [scope, setScope] = useState<"mine" | "all">("mine");
+  const [scope, setScope] = useState<"mine" | "all">(user?.role === "admin" ? "all" : "mine");
   const [overview, setOverview] = useState<GraphOverview | null>(null);
   const [failed, setFailed] = useState(false);
   const [data, setData] = useState<GraphData | null>(null);
@@ -24,8 +26,16 @@ export const GraphSection = React.memo(function GraphSection() {
 
   useEffect(() => {
     let stop = false;
+    // A link such as /graph?focus=9000000011 opens straight on that indicator's neighbourhood.
+    const focus = new URLSearchParams(window.location.search).get("focus")?.slice(0, 300);
     api.graphOverview(scope).then(
-      (o) => { if (!stop) { setOverview(o); setData(o.graph); setTree(null); setSelected(null); } },
+      async (o) => {
+        if (stop) return;
+        setOverview(o); setData(o.graph); setTree(null); setSelected(null);
+        if (!focus) return;
+        const ego = await api.graphEgo(focus, 2, scope).catch(() => null);
+        if (!stop && ego?.found) { setData(ego); setSelected(ego.nodes.find((n) => n.id === ego.root) ?? null); setQuery(focus); }
+      },
       () => { if (!stop) setFailed(true); },
     );
     return () => { stop = true; };
@@ -56,7 +66,9 @@ export const GraphSection = React.memo(function GraphSection() {
   };
 
   const reset = () => { if (overview) { setData(overview.graph); setTree(null); setSelected(null); } };
-  const ask = (text: string) => window.dispatchEvent(new CustomEvent("satark:ask", { detail: text }));
+  const ask = () => {
+    if (selected) window.dispatchEvent(new CustomEvent("satark:ask", { detail: { text: "Explain this", context: { id: selected.id, label: selected.label } } }));
+  };
 
   return (
     <div className="space-y-6">
@@ -79,7 +91,7 @@ export const GraphSection = React.memo(function GraphSection() {
       </div>
 
       {failed && <p className="rounded-lg border border-red-500/40 bg-red-500/10 px-4 py-3 text-sm text-red-400">Could not load the graph. Check that the backend is running.</p>}
-      {!overview && !failed && <div className="flex items-center gap-2 py-16 text-sm text-muted-foreground"><Loader2 className="size-4 animate-spin" /> Loading…</div>}
+      {!overview && !failed && <ListSkeleton />}
 
       {overview && data && (
         <>
@@ -103,6 +115,8 @@ export const GraphSection = React.memo(function GraphSection() {
               <CardContent><NodeDetail node={selected} onTree={build} onAsk={ask} busy={busy} /></CardContent>
             </Card>
           </div>
+
+          <NodeReport node={selected} scope={scope} />
 
           {tree?.narrative && (
             <Card className="border-primary/30">

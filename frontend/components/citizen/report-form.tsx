@@ -5,11 +5,11 @@ import Link from "next/link";
 import { ExternalLink, Phone } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { api } from "@/lib/api";
 import { SCAM_CARDS, cardName, ui, type Lang, type UiKey } from "@/lib/citizen-content";
 
-const field = "h-9 w-full rounded-md border border-input bg-background px-2 text-sm";
+const field = "min-h-11 w-full rounded-xl border border-white/10 bg-background/70 px-3 text-base focus-visible:border-primary/60 focus-visible:outline-2 focus-visible:outline-primary";
 
 /** Report an incident without checking a message first: for someone who lost money or got a scam call. */
 export function ReportForm({ lang }: { lang: Lang }) {
@@ -45,7 +45,7 @@ export function ReportForm({ lang }: { lang: Lang }) {
 
   return (
     <Card className="border-red-500/30">
-      <CardHeader><CardTitle className="text-base">{ui("reportPageTitle", lang)}</CardTitle></CardHeader>
+      <CardHeader><h1 className="text-2xl font-bold tracking-tight sm:text-3xl">{ui("reportPageTitle", lang)}</h1></CardHeader>
       <CardContent className="space-y-4 text-sm">
         <p className="text-muted-foreground">{ui("reportPageIntro", lang)}</p>
         <div className="space-y-2 rounded-lg border border-border p-3">
@@ -84,11 +84,11 @@ export function ReportForm({ lang }: { lang: Lang }) {
             <div className="space-y-3 rounded-lg border border-border p-3">
               <label className="block space-y-1"><span className="text-xs text-muted-foreground">{ui("contact", lang)}</span>
                 <input className={field} maxLength={200} value={contact} onChange={(e) => setContact(e.target.value)} /></label>
-              <label className="flex cursor-pointer items-start gap-2 text-xs text-muted-foreground">
-                <input type="checkbox" className="mt-0.5 size-4 accent-[var(--primary)]" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
+              <label className="flex min-h-11 cursor-pointer items-start gap-3 text-sm text-muted-foreground">
+                <input type="checkbox" className="mt-0.5 size-6 shrink-0 accent-[var(--primary)]" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
                 <span>{ui("consent", lang)}</span>
               </label>
-              <Button size="sm" onClick={send} disabled={!consent || sending}>{sending ? ui("sending", lang) : ui("sendReport", lang)}</Button>
+              <Button size="lg" className="min-h-12 w-full sm:w-auto" onClick={send} disabled={!consent || sending}>{sending ? ui("sending", lang) : ui("sendReport", lang)}</Button>
               <p className="text-xs text-muted-foreground">{ui("notPolice", lang)} <Link href="/privacy" className="text-primary hover:underline">{ui("privacyLink", lang)}</Link></p>
             </div>
           </>

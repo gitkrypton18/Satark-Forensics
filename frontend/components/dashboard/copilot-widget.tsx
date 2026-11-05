@@ -15,7 +15,9 @@ import { api, type CopilotAnswer, type GraphNode, type GraphTree } from "@/lib/a
 import { LANGS, type Lang } from "@/lib/citizen-content";
 import { cn } from "@/lib/utils";
 
-interface Turn { q: string; a?: CopilotAnswer; error?: string }
+interface Turn { q: string; a?: CopilotAnswer; error?: string; about?: string }
+/** The item the person has open (a job id or a graph node id); questions that name nothing are about it. */
+export interface CopilotContext { id: string; label: string }
 type Tab = "answer" | "evidence" | "tree";
 
 export function CopilotWidget() {
@@ -28,17 +30,20 @@ export function CopilotWidget() {
   const [tree, setTree] = useState<GraphTree | null>(null);
   const [picked, setPicked] = useState<GraphNode | null>(null);
   const [llm, setLlm] = useState<boolean | null>(null);
+  const [context, setContext] = useState<CopilotContext | null>(null);
   const end = useRef<HTMLDivElement>(null);
 
   const last = turns[turns.length - 1]?.a;
 
-  const ask = useCallback(async (text: string) => {
+  const ask = useCallback(async (text: string, about?: CopilotContext | null) => {
     const q = text.trim();
     if (!q || busy) return;
+    const ctx = about === undefined ? context : about;
+    if (about !== undefined) setContext(about);
     setOpen(true); setBusy(true); setDraft(""); setTab("answer"); setTree(null); setPicked(null);
-    setTurns((t) => [...t, { q }]);
+    setTurns((t) => [...t, { q, about: ctx?.label }]);
     try {
-      const a = await api.copilotQuery(q, lang);
+      const a = await api.copilotQuery(q, lang, ctx?.id);
       setTurns((t) => t.map((x, i) => (i === t.length - 1 ? { ...x, a } : x)));
     } catch (error) {
       const message = error instanceof Error ? error.message : "The copilot could not answer.";
@@ -47,10 +52,14 @@ export function CopilotWidget() {
       setBusy(false);
       setTimeout(() => end.current?.scrollIntoView({ behavior: "smooth" }), 50);
     }
-  }, [busy, lang]);
+  }, [busy, lang, context]);
 
   useEffect(() => {
-    const handler = (event: Event) => void ask(String((event as CustomEvent).detail ?? ""));
+    const handler = (event: Event) => {
+      const detail = (event as CustomEvent).detail as string | { text: string; context?: CopilotContext } | undefined;
+      if (typeof detail === "object" && detail) void ask(detail.text, detail.context ?? null);
+      else void ask(String(detail ?? ""), null);   // a plain question names its own subject
+    };
     window.addEventListener("satark:ask", handler);
     return () => window.removeEventListener("satark:ask", handler);
   }, [ask]);
@@ -63,6 +72,11 @@ export function CopilotWidget() {
   const showTree = async () => {
     setTab("tree");
     if (!last?.tree_entity || tree) return;
+    try { setTree(await api.graphTree(last.tree_entity, 2)); } catch { toast.error("Could not build the tree."); }
+  };
+
+  const rebuildTree = async () => {
+    if (!last?.tree_entity) return;
     try { setTree(await api.graphTree(last.tree_entity, 2)); } catch { toast.error("Could not build the tree."); }
   };
 
@@ -98,7 +112,7 @@ export function CopilotWidget() {
             {turns.length === 0 && <p className="text-muted-foreground">Ask about your analyses in plain English, Hindi or Gujarati. Paste a link, number, UPI handle or analysis id to see where else it appears.</p>}
             {turns.map((t, i) => (
               <div key={i} className="space-y-2">
-                <p className="ml-8 rounded-lg bg-primary/10 px-3 py-2">{t.q}</p>
+                <p className="ml-8 rounded-lg bg-primary/10 px-3 py-2">{t.q}{t.about && <span className="mt-0.5 block text-[10px] text-muted-foreground">about {t.about}</span>}</p>
                 {t.error && <p className="rounded-lg border border-red-500/40 bg-red-500/10 px-3 py-2 text-red-400">{t.error}</p>}
                 {t.a && i === turns.length - 1 && (
                   <div className="space-y-2 rounded-lg border border-border bg-secondary/30 p-3">
@@ -110,7 +124,12 @@ export function CopilotWidget() {
                       ))}
                       <Badge variant="outline" className="ml-auto font-mono text-[10px]">{t.a.mode === "llm" ? "AI-phrased" : "rules"}</Badge>
                     </div>
-                    {tab === "answer" && <p className="whitespace-pre-wrap leading-relaxed">{t.a.answer}</p>}
+                    {tab === "answer" && (
+                      <div className="space-y-3">
+                        <p className="whitespace-pre-wrap leading-relaxed">{t.a.answer}</p>
+                        {t.a.briefing && <Briefing b={t.a.briefing} />}
+                      </div>
+                    )}
                     {tab === "evidence" && (
                       <div className="space-y-2 text-xs">
                         {t.a.citations.length === 0 && <p className="text-muted-foreground">This answer is a count or summary and cites no single record.{t.a.unknown.length ? ` Not found: ${t.a.unknown.join(", ")}.` : ""}</p>}
@@ -126,6 +145,10 @@ export function CopilotWidget() {
                     {tab === "tree" && (!tree ? <p className="text-muted-foreground">Building…</p> : (
                       <div className="space-y-2">
                         <GraphView data={tree} selected={picked?.id ?? tree.root} onSelect={setPicked} height={260} />
+                        <div className="flex items-center justify-between gap-2">
+                          <Badge variant="outline" className={cn("text-[10px]", tree.annotated && "border-primary/40 text-primary")}>{tree.annotated ? "AI-annotated roles and notes" : "Rule-based roles and notes"}</Badge>
+                          <Button size="sm" variant="ghost" className="h-6 px-2 text-[11px]" disabled={busy} onClick={() => { setTree(null); void rebuildTree(); }}>Rebuild</Button>
+                        </div>
                         {tree.narrative && <p className="text-xs text-muted-foreground">{tree.narrative}</p>}
                         <NodeDetail node={picked ?? tree.nodes.find((n) => n.id === tree.root) ?? null} />
                       </div>
@@ -140,9 +163,15 @@ export function CopilotWidget() {
 
           {(turns.length === 0 || last) && (
             <div className="flex gap-1.5 overflow-x-auto px-3 pb-2" aria-label="Suggested questions">
-              {(last?.suggestions ?? ["Give me a summary", "Show recent high-risk items", "What scam types do I have?", "Which links are reused?", "Are any analyses linked?"]).map((s) => (
+              {(context ? ["Why this rating?", "What else is linked to it?", "What should I check next?"] : last?.suggestions ?? ["Give me a summary", "Show recent high-risk items", "What scam types do I have?", "Which links are reused?", "Are any analyses linked?"]).map((s) => (
                 <button key={s} type="button" onClick={() => void ask(s)} className="shrink-0 rounded-full border border-border px-2.5 py-1 text-[11px] text-muted-foreground hover:bg-secondary/60">{s}</button>
               ))}
+            </div>
+          )}
+          {context && (
+            <div className="mx-2 mb-1 flex items-center justify-between gap-2 rounded-md border border-primary/30 bg-primary/5 px-2 py-1 text-[11px]">
+              <span className="min-w-0 truncate">Asking about <span className="font-mono text-foreground">{context.label}</span></span>
+              <button type="button" onClick={() => setContext(null)} aria-label="Stop asking about this item" className="shrink-0 text-muted-foreground hover:text-foreground"><X className="size-3" /></button>
             </div>
           )}
           <form className="flex gap-2 border-t border-border p-2" onSubmit={(e) => { e.preventDefault(); void ask(draft); }}>
@@ -152,5 +181,27 @@ export function CopilotWidget() {
         </section>
       )}
     </>
+  );
+}
+
+const BRIEF: { key: "verified" | "inferred" | "missing"; title: string; hint: string; tone: string }[] = [
+  { key: "verified", title: "Stored facts", hint: "Recorded in this system", tone: "text-emerald-300" },
+  { key: "inferred", title: "Inferred", hint: "A model label or a proposal. Not confirmed", tone: "text-amber-300" },
+  { key: "missing", title: "Still missing", hint: "What this cannot tell you", tone: "text-sky-300" },
+];
+
+/** What is stored, what is only inferred, and what is missing, kept apart so a model label is never read as a fact. */
+export function Briefing({ b }: { b: NonNullable<CopilotAnswer["briefing"]> }) {
+  return (
+    <div className="space-y-2.5 border-t border-border pt-2.5">
+      {BRIEF.filter((x) => b[x.key].length > 0).map((x) => (
+        <div key={x.key}>
+          <p className={cn("text-[11px] font-medium uppercase tracking-wider", x.tone)}>{x.title} <span className="font-normal normal-case tracking-normal text-muted-foreground">· {x.hint}</span></p>
+          <ul className="mt-1 list-disc space-y-0.5 pl-4 text-xs text-muted-foreground">
+            {b[x.key].map((line, i) => <li key={i} className="break-words">{line}</li>)}
+          </ul>
+        </div>
+      ))}
+    </div>
   );
 }

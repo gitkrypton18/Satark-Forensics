@@ -2,7 +2,8 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { FolderOpen, Loader2 } from "lucide-react";
+import { ListSkeleton } from "@/components/ui/skeleton";
+import { FolderOpen } from "lucide-react";
 import { toast } from "sonner";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -66,7 +67,7 @@ export const CasesSection = React.memo(function CasesSection() {
       <Card>
         <CardContent className="p-0">
           {cases === null ? (
-            <div className="flex items-center justify-center gap-2 py-16 text-sm text-muted-foreground"><Loader2 className="size-4 animate-spin" /> Loading…</div>
+            <ListSkeleton />
           ) : cases.length === 0 ? (
             <div className="flex flex-col items-center gap-3 py-16 text-center">
               <FolderOpen className="size-10 text-primary/70" />

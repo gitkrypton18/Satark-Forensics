@@ -7,6 +7,9 @@ import type { Section } from "@/components/dashboard/header";
 import { Lockup, Logo } from "@/components/brand/logo";
 import {
   LayoutDashboard,
+  BarChart3,
+  FileSearch,
+  FolderKanban,
   ScanSearch,
   Inbox,
   Megaphone,
@@ -33,7 +36,10 @@ interface SidebarProps {
 }
 
 const navItems: { id: Section; label: string; icon: React.ElementType; adminOnly?: boolean }[] = [
-  { id: "dashboard", label: "Overview", icon: LayoutDashboard },
+  { id: "dashboard", label: "Command Centre", icon: LayoutDashboard },
+  { id: "insights", label: "Intelligence", icon: BarChart3 },
+  { id: "history", label: "Incident Explorer", icon: FileSearch },
+  { id: "cases", label: "Cases", icon: FolderKanban },
   { id: "reports", label: "Citizen Reports", icon: Inbox, adminOnly: true },
   { id: "advisories", label: "Public Alerts", icon: Megaphone, adminOnly: true },
   { id: "analyze", label: "Check a Message", icon: ScanSearch },

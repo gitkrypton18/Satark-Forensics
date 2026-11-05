@@ -134,6 +134,13 @@ export interface Job {
   result: AnalysisResult | null;
   /** Present for file jobs: the original upload, served only to its owner and administrators. */
   evidence?: { kind: string; url: string };
+  /** Present when an authenticated Android notification event created this job. */
+  device_event?: {
+    source_app?: string;
+    event_id?: string;
+    device_event_at_ms?: number;
+    detection_latency_ms?: number;
+  };
 }
 
 export interface AuditEntry {
@@ -153,6 +160,10 @@ export interface JobSummary {
   finished_at: string | null;
   kind: string | null;
   risk_level: RiskLevel | null;
+  scam_type?: string | null;
+  source?: string;
+  indicator_count?: number;
+  decision?: DecisionValue | null;
 }
 
 export type DecisionValue = "confirmed_fraud" | "suspicious" | "not_fraud" | "needs_more_information";
@@ -199,6 +210,10 @@ export interface CaseDetail extends Omit<CaseSummary, "job_count"> {
 export interface PublicCheck {
   level: RiskLevel;
   reasons: string[];
+  score?: number | null;
+  recommended_action?: string | null;
+  checks?: { label: string; status: "ok" | "note" | "warn"; detail: string }[];
+  trusted_owner?: string | null;
   scam_type: string | null;
   kind: string | null;
   indicators: { type: string; value: string }[];
@@ -245,6 +260,28 @@ export interface GraphOverview {
   scope: "mine" | "all";
   meaning: string;
 }
+export interface InsightOverview {
+  generated_at: string;
+  period_days: number;
+  scope: "mine" | "all";
+  kpis: {
+    analyses: number; by_level: Record<RiskLevel, number>; in_progress: number; open_cases: number; decided: number;
+    confirmed_fraud: number; reused_indicators: number; reports_new: number | null;
+  };
+  trend: ({ day: string } & Record<RiskLevel, number>)[];
+  heatmap: { cells: number[][]; max: number; timezone: string };
+  scam_types: { label: string; count: number; high: number }[];
+  sources: { source: string; count: number }[];
+  decisions: Record<string, number>;
+  reports: { by_status: Record<string, number>; by_channel: { channel: string; count: number }[]; reporting_a_loss: number; total: number } | null;
+  hubs: (GraphNode & { analyses: number })[];
+  campaigns: {
+    id: string; status: "proposed"; analyses: number; reports: number; first_seen: string | null; last_seen: string | null;
+    dominant_type: string | null; risk_levels: Record<string, number>; decisions: Record<string, number>;
+    indicators: { kind: string; label: string; analyses: number }[]; needs: string;
+  }[];
+  meaning: string;
+}
 export interface GraphTree extends GraphData {
   found: boolean;
   root: string;
@@ -262,6 +299,8 @@ export interface CopilotAnswer {
   citations: { type: string; id: string; label?: string }[];
   unknown: string[];
   tree_entity: string | null;
+  /** Present when the answer is about one item: what is stored, what is only inferred, and what is missing. */
+  briefing?: { verified: string[]; inferred: string[]; missing: string[] };
   mode: "rules" | "llm";
   llm?: { provider: string; model: string; error: string; latency_ms: number };
   suggestions: string[];
@@ -472,12 +511,14 @@ export const api = {
   removeFromCase: (caseId: string, jobId: string) => request<void>(`/cases/${caseId}/jobs/${jobId}`, { method: "DELETE" }),
 
   // --- public Check page (no sign-in, nothing stored)
-  publicCheck: (kind: TextKind, text: string) => request<PublicCheck>("/public/check", { method: "POST", json: { kind, text } }),
-  publicCheckFile: (file: File) => {
+  publicCheck: (kind: TextKind, text: string, signal?: AbortSignal) => request<PublicCheck>("/public/check", { method: "POST", json: { kind, text }, signal }),
+  publicCheckFile: (file: File, signal?: AbortSignal) => {
     const form = new FormData();
     form.append("file", file);
-    return request<PublicCheck>("/public/check", { method: "POST", body: form });
+    return request<PublicCheck>("/public/check", { method: "POST", body: form, signal });
   },
+  publicLookup: (kind: "phone" | "sender" | "upi", value: string, claim: string) =>
+    request<PublicCheck & { shown_as: string }>("/public/lookup", { method: "POST", json: { kind, value, claim } }),
   publicEvent: (event: "report_opened" | "report_copied", check: Pick<PublicCheck, "kind" | "level" | "scam_type">) =>
     request<void>("/public/event", { method: "POST", json: { event, kind: check.kind, risk_level: check.level, scam_type: check.scam_type } }).catch(() => undefined),
   sendReport: (report: ReportInput) => request<{ reference: string; notice: string }>("/public/report", { method: "POST", json: report }),
@@ -487,10 +528,12 @@ export const api = {
   publicHelp: (question: string, language: "en" | "hi" | "gu") => request<HelpAnswer>("/public/help", { method: "POST", json: { question, language } }),
   publicHelpSuggestions: (language: "en" | "hi" | "gu") => request<string[]>(`/public/help/suggestions?language=${language}`),
   graphOverview: (scope: "mine" | "all" = "mine") => request<GraphOverview>(`/graph/overview?scope=${scope}`),
+  insightOverview: (scope: "mine" | "all" = "mine") => request<InsightOverview>(`/insight/overview?scope=${scope}`),
   graphEgo: (entity: string, depth = 2, scope: "mine" | "all" = "mine") =>
     request<GraphData & { found: boolean; root: string }>(`/graph/ego?entity=${encodeURIComponent(entity)}&depth=${depth}&scope=${scope}`),
   graphTree: (entity: string, depth = 2) => request<GraphTree>("/graph/tree", { method: "POST", json: { entity, depth } }),
-  copilotQuery: (question: string, language: "en" | "hi" | "gu" = "en") => request<CopilotAnswer>("/copilot/query", { method: "POST", json: { question, language } }),
+  copilotQuery: (question: string, language: "en" | "hi" | "gu" = "en", context?: string) =>
+    request<CopilotAnswer>("/copilot/query", { method: "POST", json: { question, language, ...(context ? { context } : {}) } }),
   copilotStatus: () => request<{ llm_enabled: boolean; providers: string[]; usage: Record<string, unknown>; note: string }>("/copilot/status"),
   copilotForget: () => request<void>("/copilot/memory", { method: "DELETE" }),
   bulkIngest: (file: File, title?: string) => {
@@ -529,6 +572,16 @@ export async function fetchHealth(): Promise<Health | null> {
     return (await response.json()) as Health;
   } catch {
     return null;
+  }
+}
+
+/** True when this deployment runs on synthetic demonstration data (the interface then says so on every page). */
+export async function fetchDemoMode(): Promise<boolean> {
+  try {
+    const response = await fetch(`${base()}/health/live`, { headers: { Accept: "application/json" }, cache: "no-store" });
+    return Boolean(((await response.json()) as { demo_mode?: boolean }).demo_mode);
+  } catch {
+    return false;
   }
 }
 

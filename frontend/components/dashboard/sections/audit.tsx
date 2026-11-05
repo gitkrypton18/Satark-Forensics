@@ -1,8 +1,9 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
+import { ListSkeleton } from "@/components/ui/skeleton";
 import { useRouter } from "next/navigation";
-import { Loader2, RefreshCw, ScrollText } from "lucide-react";
+import { RefreshCw, ScrollText } from "lucide-react";
 import { toast } from "sonner";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -90,9 +91,7 @@ export const AuditSection = React.memo(function AuditSection() {
       <Card>
         <CardContent className="p-0">
           {entries === null ? (
-            <div className="flex items-center justify-center gap-2 py-16 text-sm text-muted-foreground" role="status">
-              <Loader2 className="size-4 animate-spin" aria-hidden="true" /> Loading…
-            </div>
+            <ListSkeleton />
           ) : entries.length === 0 ? (
             <div className="flex flex-col items-center gap-3 py-16 text-center">
               <ScrollText className="size-10 text-primary/70" aria-hidden="true" />

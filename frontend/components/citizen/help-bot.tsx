@@ -41,7 +41,7 @@ export function HelpBot({ lang }: { lang: Lang }) {
       <CardContent className="space-y-3 text-sm">
         <p className="text-xs text-muted-foreground">{ui("helpHint", lang)}</p>
         <div className="flex flex-wrap gap-1.5" aria-label={ui("helpTitle", lang)}>
-          {chips.map((c) => <button key={c} type="button" onClick={() => void ask(c)} className="rounded-full border border-border px-2.5 py-1 text-xs text-muted-foreground hover:bg-secondary/60">{c}</button>)}
+          {chips.map((c) => <button key={c} type="button" onClick={() => void ask(c)} className="min-h-10 rounded-full border border-white/10 bg-secondary/40 px-3.5 py-2 text-left text-sm text-muted-foreground transition-colors hover:bg-secondary/70 hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary">{c}</button>)}
         </div>
         <div className="space-y-2" aria-live="polite">
           {msgs.map((m, i) => (
@@ -52,8 +52,8 @@ export function HelpBot({ lang }: { lang: Lang }) {
           ))}
         </div>
         <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); void ask(draft); }}>
-          <input value={draft} onChange={(e) => setDraft(e.target.value)} maxLength={400} aria-label={ui("helpPlaceholder", lang)} placeholder={ui("helpPlaceholder", lang)} className="h-9 min-w-0 flex-1 rounded-md border border-input bg-background px-3" />
-          <Button type="submit" size="icon" disabled={busy || !draft.trim()} aria-label={ui("helpAsk", lang)}><Send className="size-4" /></Button>
+          <input value={draft} onChange={(e) => setDraft(e.target.value)} maxLength={400} aria-label={ui("helpPlaceholder", lang)} placeholder={ui("helpPlaceholder", lang)} className="h-11 min-w-0 flex-1 rounded-xl border border-white/10 bg-background/70 px-3.5 text-base focus-visible:border-primary/60 focus-visible:outline-2 focus-visible:outline-primary" />
+          <Button type="submit" size="icon" className="size-11" disabled={busy || !draft.trim()} aria-label={ui("helpAsk", lang)}><Send className="size-4" /></Button>
         </form>
       </CardContent>
     </Card>

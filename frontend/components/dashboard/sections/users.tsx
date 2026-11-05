@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
+import { ListSkeleton } from "@/components/ui/skeleton";
 import { useRouter } from "next/navigation";
 import { Loader2, ShieldCheck, UserPlus } from "lucide-react";
 import { toast } from "sonner";
@@ -106,7 +107,7 @@ export const UsersSection = React.memo(function UsersSection() {
         <Card className="lg:col-span-2">
           <CardContent className="p-0">
             {users === null ? (
-              <div className="flex items-center justify-center gap-2 py-16 text-sm text-muted-foreground"><Loader2 className="size-4 animate-spin" /> Loading…</div>
+              <ListSkeleton />
             ) : (
               <Table>
                 <TableHeader>

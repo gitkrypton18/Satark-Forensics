@@ -25,8 +25,53 @@ const W = 900, H = 560;
 
 interface Placed extends GraphNode { x: number; y: number }
 
-/** Deterministic spring layout (Fruchterman-Reingold style), seeded from the node order. */
+type Box = { x: number; y: number; w: number; h: number };
+
+/** Splits a box among weighted groups (largest first), cutting along the longer side so each group gets area in proportion. */
+function partition(weights: number[], box: Box): Box[] {
+  if (weights.length === 0) return [];   // an empty graph must not recurse forever
+  if (weights.length === 1) return [box];
+  const total = weights.reduce((a, b) => a + b, 0);
+  let acc = 0, cut = 0;
+  for (; cut < weights.length - 1; cut++) { acc += weights[cut]; if (acc >= total / 2) break; }
+  const left = weights.slice(0, cut + 1), right = weights.slice(cut + 1);
+  const share = left.reduce((a, b) => a + b, 0) / total;
+  const [a, b]: [Box, Box] = box.w >= box.h
+    ? [{ ...box, w: box.w * share }, { ...box, x: box.x + box.w * share, w: box.w * (1 - share) }]
+    : [{ ...box, h: box.h * share }, { ...box, y: box.y + box.h * share, h: box.h * (1 - share) }];
+  return [...partition(left, a), ...partition(right, b)];
+}
+
+/** Each connected group is laid out in its own region, so separate clusters do not push each other to the edges. */
 export function layout(nodes: GraphNode[], edges: { source: string; target: string }[]): Placed[] {
+  const adj = new Map<string, string[]>(nodes.map((n) => [n.id, []]));
+  for (const e of edges) { adj.get(e.source)?.push(e.target); adj.get(e.target)?.push(e.source); }
+  const seen = new Set<string>();
+  const groups: string[][] = [];
+  for (const n of nodes) {
+    if (seen.has(n.id)) continue;
+    const stack = [n.id], group: string[] = [];
+    seen.add(n.id);
+    while (stack.length) { const id = stack.pop()!; group.push(id); for (const m of adj.get(id) ?? []) if (!seen.has(m)) { seen.add(m); stack.push(m); } }
+    groups.push(group);
+  }
+  groups.sort((a, b) => b.length - a.length);
+  const boxes = partition(groups.map((g) => Math.sqrt(g.length) + 1), { x: 0, y: 0, w: W, h: H });
+  const byId = new Map(nodes.map((n) => [n.id, n]));
+  const out: Placed[] = [];
+  groups.forEach((group, gi) => {
+    const box = boxes[gi];
+    const members = group.map((id) => byId.get(id)!);
+    const ids = new Set(group);
+    const local = springLayout(members, edges.filter((e) => ids.has(e.source) && ids.has(e.target)), Math.max(box.w, 60), Math.max(box.h, 60));
+    for (const p of local) out.push({ ...p, x: box.x + p.x, y: box.y + p.y });
+  });
+  const order = new Map(nodes.map((n, i) => [n.id, i]));
+  return out.sort((a, b) => order.get(a.id)! - order.get(b.id)!);
+}
+
+/** Deterministic spring layout (Fruchterman-Reingold style) inside a w by h box, seeded from the node order. */
+function springLayout(nodes: GraphNode[], edges: { source: string; target: string }[], W: number, H: number): Placed[] {
   const n = nodes.length;
   const pts = nodes.map((node, i) => ({ ...node, x: W / 2 + Math.cos((i / Math.max(n, 1)) * Math.PI * 2) * W * 0.35, y: H / 2 + Math.sin((i / Math.max(n, 1)) * Math.PI * 2) * H * 0.35, dx: 0, dy: 0 }));
   const index = new Map(pts.map((p, i) => [p.id, i]));
@@ -67,10 +112,32 @@ export function webglAvailable(): boolean {
   }
 }
 
-export function GraphView({ data, selected, onSelect, height = 480 }: { data: GraphData; selected: string | null; onSelect: (node: GraphNode | null) => void; height?: number }) {
+/** Filters the drawn graph without refetching: hide node kinds, keep only reused indicators, or only medium/high items. */
+function applyFilters(source: GraphData, hidden: Set<string>, reusedOnly: boolean, riskyOnly: boolean): GraphData {
+  const isItem = (n: GraphNode) => n.kind === "job" || n.kind === "report";
+  let nodes = source.nodes.filter((n) => !hidden.has(n.kind));
+  if (reusedOnly) nodes = nodes.filter((n) => isItem(n) || n.kind === "case" || (n.jobs ?? 0) >= 2);
+  if (riskyOnly) nodes = nodes.filter((n) => !isItem(n) || n.risk === "high" || n.risk === "medium");
+  let keep = new Set(nodes.map((n) => n.id));
+  let edges = source.edges.filter((e) => keep.has(e.source) && keep.has(e.target));
+  if (reusedOnly || riskyOnly) {   // drop what the filters left with no connection at all
+    const linked = new Set(edges.flatMap((e) => [e.source, e.target]));
+    nodes = nodes.filter((n) => linked.has(n.id));
+    keep = new Set(nodes.map((n) => n.id));
+    edges = edges.filter((e) => keep.has(e.source) && keep.has(e.target));
+  }
+  return { ...source, nodes, edges };
+}
+
+export function GraphView({ data: source, selected, onSelect, height = 480 }: { data: GraphData; selected: string | null; onSelect: (node: GraphNode | null) => void; height?: number }) {
   const [mode, setMode] = useState<"2d" | "3d">("2d");
   const [hover, setHover] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [hidden, setHidden] = useState<Set<string>>(new Set());
+  const [reusedOnly, setReusedOnly] = useState(false);
+  const [riskyOnly, setRiskyOnly] = useState(false);
+  const data = useMemo(() => applyFilters(source, hidden, reusedOnly, riskyOnly), [source, hidden, reusedOnly, riskyOnly]);
+  const toggleKind = (kind: string) => setHidden((h) => { const next = new Set(h); if (next.has(kind)) next.delete(kind); else next.add(kind); return next; });
   const placed = useMemo(() => layout(data.nodes, data.edges), [data]);
   const byId = useMemo(() => new Map(placed.map((p) => [p.id, p])), [placed]);
   const neighbours = useMemo(() => {
@@ -89,15 +156,24 @@ export function GraphView({ data, selected, onSelect, height = 480 }: { data: Gr
     setNotice(null); setMode("3d");
   };
 
-  if (data.nodes.length === 0) return <p className="rounded-lg border border-dashed border-border p-8 text-center text-sm text-muted-foreground">Nothing to draw yet.</p>;
+  const present = Object.entries(KIND_LABEL).filter(([k]) => source.nodes.some((n) => n.kind === k));
+  const chip = (on: boolean) => cn("rounded-full border px-2.5 py-0.5 text-[11px] transition-colors", on ? "border-primary/60 bg-primary/10 text-primary" : "border-border text-muted-foreground hover:bg-secondary/60");
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-muted-foreground" aria-label="Legend">
-          {Object.entries(KIND_LABEL).filter(([k]) => data.nodes.some((n) => n.kind === k)).map(([k, label]) => (
-            <span key={k} className="flex items-center gap-1"><span className="size-2.5 rounded-full" style={{ background: KIND_COLOR[k] }} />{label}</span>
-          ))}
-          <span>ring colour = risk</span>
+        <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground" aria-label="Legend and filters">
+          {present.map(([k, label]) => {
+            const count = source.nodes.filter((n) => n.kind === k).length;
+            return (
+              <button key={k} type="button" aria-pressed={!hidden.has(k)} onClick={() => toggleKind(k)} title={hidden.has(k) ? `Show ${label}` : `Hide ${label}`}
+                className={cn("flex items-center gap-1.5 rounded-full border border-border px-2.5 py-0.5 transition-opacity", hidden.has(k) && "opacity-40")}>
+                <span className="size-2.5 rounded-full" style={{ background: KIND_COLOR[k] }} />{label} <span className="font-mono">{count}</span>
+              </button>
+            );
+          })}
+          <button type="button" aria-pressed={reusedOnly} onClick={() => setReusedOnly((v) => !v)} className={chip(reusedOnly)}>Reused only</button>
+          <button type="button" aria-pressed={riskyOnly} onClick={() => setRiskyOnly((v) => !v)} className={chip(riskyOnly)}>Medium + high only</button>
+          <span className="ml-1">ring colour = risk · {data.nodes.length}/{source.nodes.length} shown</span>
         </div>
         <div className="flex gap-1">
           <Button size="sm" variant={mode === "2d" ? "secondary" : "ghost"} onClick={() => setMode("2d")}><Square className="mr-1 size-3.5" />2D</Button>
@@ -105,8 +181,12 @@ export function GraphView({ data, selected, onSelect, height = 480 }: { data: Gr
         </div>
       </div>
       {notice && <p className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-400">{notice}</p>}
-      {data.truncated && <p className="text-xs text-muted-foreground">Showing the most connected part of a larger graph.</p>}
-      {mode === "3d" ? (
+      {source.truncated && <p className="text-xs text-muted-foreground">Showing the most connected part of a larger graph.</p>}
+      {data.nodes.length === 0 ? (
+        <p className="rounded-lg border border-dashed border-border p-8 text-center text-sm text-muted-foreground">
+          {source.nodes.length === 0 ? "Nothing to draw yet." : "The current filters hide everything. Turn one off."}
+        </p>
+      ) : mode === "3d" ? (
         <div className="overflow-hidden rounded-lg border border-border bg-black/40" style={{ height }}>
           <Graph3D data={data} selected={selected} onSelect={onSelect} height={height} onFail={() => { setMode("2d"); setNotice("The 3D view could not start here, so the 2D view is shown."); }} />
         </div>

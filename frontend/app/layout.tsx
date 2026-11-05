@@ -4,7 +4,6 @@ import { Inter, JetBrains_Mono } from "next/font/google";
 import { ThemeProvider } from "@/components/theme-provider";
 import { AuthProvider } from "@/lib/auth";
 import { Toaster } from "@/components/ui/sonner";
-import { GalaxyStarsBackground } from "@/components/ui/galaxy-stars";
 
 import "./globals.css";
 
@@ -19,6 +18,8 @@ const jetBrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
+  // Absolute base for share previews and canonical links; set NEXT_PUBLIC_SITE_URL to the public address in production.
+  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000"),
   title: "Satark: check, learn, report cyber fraud",
   description:
     "Satark helps citizens, students and office staff check a suspicious message, link or email, learn the warning signs of phishing and cyber fraud, and report an incident quickly, in English, Hindi and Gujarati.",
@@ -40,15 +41,6 @@ export default function RootLayout({
           enableSystem={false}
           disableTransitionOnChange
         >
-          <GalaxyStarsBackground
-            starsCount={70}
-            starsOpacity={0.42}
-            glowIntensity={8}
-            movementSpeed={0.14}
-            mouseInfluence={55}
-            gravityStrength={24}
-            className="[filter:blur(3px)]"
-          />
           <div className="relative z-10">
             <AuthProvider>
               {children}
