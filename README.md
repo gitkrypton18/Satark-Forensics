@@ -4,6 +4,19 @@ Satark Forensics is an AI-assisted, multilingual platform that helps investigato
 
 > Every result is a research assessment that needs human review. The system never labels content "safe": no signals is reported as *insufficient evidence*, and model scores are not calibrated probabilities. See [Limitations](#limitations).
 
+## Satark Shield: protection where scams arrive
+
+The project's public face is **Satark Shield**, built for problem statement PS000102 (detect phishing and cyber fraud early, improve awareness, speed up reporting). The same engine now reaches people in four places:
+
+| Surface | What it does | Docs |
+|---|---|---|
+| **Web app** (`/`, `/check`, `/lookup`, `/awareness`, `/report`) | Check a message, link, email, screenshot, QR or call text; check a phone number, SMS sender ID or UPI ID; learn; report | [docs/FRONTEND_INTEGRATION.md](docs/FRONTEND_INTEGRATION.md) |
+| **Chrome/Edge extension** (`extension/`) | Check the page you are on, text you select, links in Gmail and WhatsApp Web; optional warning before a high-risk site | [docs/EXTENSION.md](docs/EXTENSION.md) |
+| **Android app** (`mobile/android/`) | Warns on suspicious WhatsApp, Telegram, Gmail and SMS notifications; scans the SMS inbox; share-to-check; number and UPI lookup | [docs/MOBILE.md](docs/MOBILE.md) |
+| **Local evaluation** (`backend/tools/eval_private_sms.py`) | Measures false alarms on your own SMS backup, offline and masked | [docs/EVALUATION.md](docs/EVALUATION.md), [docs/PRIVACY.md](docs/PRIVACY.md) |
+
+It is a scam and risky-link warning tool, **not an antivirus**: it does not scan files or remove malware, and it never says anything is "safe". The investigator features described below (cases, graph, copilot, PDF) remain as a back office.
+
 ## What it does today
 
 | Input | How it is handled |

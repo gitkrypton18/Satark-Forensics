@@ -395,3 +395,17 @@ When a change affects deployment, update in the same commit: the [status table](
 | 2026-10-31 | Frontend replaced with the Trinetra-based Satark interface; same-origin `/api` proxy; `APP_BACKEND_URL` build argument. | Dev PC (production build; real-browser run) |
 | 2026-10-31 | Repository prepared for CI: unused frontend code removed, `ml/requirements.txt` added, test paths configurable. | Clean virtual environment |
 | 2026-10-31 | **Deployment hardening.** Registry paths resolved relative to the registry folder; system tesseract/ffmpeg and in-process fastText on Linux; multi-stage backend image and standalone frontend image; compose bound to loopback with health checks, restart policies and secrets required; cookie sessions with CSRF protection replace `localStorage` tokens; audit log; evidence preview endpoint; optional retention; responsive layout and accessibility fixes; nginx config and backup script; README, smoke checklist and documentation status notes rewritten. All blockers B1-B7 resolved. | Dev PC with Docker Desktop (Linux containers against the real resources; real-browser run; nginx 1.24 config test; backup and restore test; fresh-environment test run) |
+
+## Production settings added in the hardening pass
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `ANALYSIS_TIMEOUT_SECONDS` | 25 | Time limit for one public check; exceeded gives HTTP 504 |
+| `RESULT_CACHE_MAX` | 2000 | Entries in the in-memory repeat-check cache; `0` turns it off |
+| `RESULT_CACHE_TTL_SECONDS` | 600 | How long a cached answer lives |
+| `MAX_CONCURRENT_ANALYSES` | 4 | Simultaneous analyses per worker |
+| `RATE_LIMIT_REQUESTS` / `RATE_LIMIT_WINDOW_SECONDS` | 20 / 60 | Per-address limit on public endpoints. Raise for a shared network or an inbox-scan heavy pilot; the batch endpoint counts 25 items as one hit |
+
+Operations: probe `GET /api/v1/health/live` for liveness and `/health/ready` for readiness (models plus database). Read latency and errors from `/api/v1/health/metrics` with an administrator session, and from the JSON access log (`sfic.access` logger, one line per request with its request ID). Models are loaded and warmed at start-up, so allow about 20 to 30 seconds before `ready`. Behind a reverse proxy, forward the client address so the rate limit sees real clients, and terminate HTTPS there; the Android release build and the extension's non-local setting both require `https://`.
+
+Back up the PostgreSQL volume (`pg_dump`) and keep the model resources folder read-only. Roll back by redeploying the previous image tag; the schema changes in this pass were additive (none).

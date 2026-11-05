@@ -26,6 +26,15 @@ Existing product and engineering references:
 - [FRONTEND_INTEGRATION.md](FRONTEND_INTEGRATION.md): job progress, results, and evidence presentation.
 - [COPILOT_AND_GRAPH.md](COPILOT_AND_GRAPH.md): link graph, investigative copilot, optional Gemini/Groq layer, dataset ingest, help bot; endpoints and key setup.
 - [ML_MESSAGE_V2.md](ML_MESSAGE_V2.md): the retrained message model, the Gujarati/Hindi/English rules, the protocol that was not fully followed, and product-level results.
+- [PRODUCTION_HARDENING_PLAN.md](PRODUCTION_HARDENING_PLAN.md): measured baseline, capability matrix, risks and what was done.
+- [PRODUCTION_VERIFICATION.md](PRODUCTION_VERIFICATION.md): commands run, test counts, emulator results, latency and remaining blockers.
+- [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md): what the product cannot do.
+- [API_CONTRACTS.md](API_CONTRACTS.md): the public endpoints and their fields.
+- [EXTENSION.md](EXTENSION.md): the Chrome/Edge extension (install, features, permissions, what is verified).
+- [MOBILE.md](MOBILE.md): the Android app (features, build, running against your laptop, limits).
+- [PRIVACY.md](PRIVACY.md): how privacy is enforced, including the local-only handling of private SMS backups.
+- [SECURITY.md](SECURITY.md): controls in place and known gaps.
+- [EVALUATION.md](EVALUATION.md): the offline evaluation on a real SMS inbox, results and how to repeat it.
 - [PS_ALIGNMENT_AUDIT.md](PS_ALIGNMENT_AUDIT.md): how the project maps to PS000102, what was built beyond it, and what is still needed.
 - [EXTERNAL_EVALUATION.md](EXTERNAL_EVALUATION.md): measured results of the saved models on newly downloaded public datasets, with caveats.
 - [DATA_REQUIRED_FROM_OWNER.md](DATA_REQUIRED_FROM_OWNER.md): the real data still needed from the owner.
